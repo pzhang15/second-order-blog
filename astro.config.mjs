@@ -4,7 +4,7 @@ import sitemap from '@astrojs/sitemap';
 import studioLocalIntegration from './scripts/studio-integration.mjs';
 
 export default defineConfig({
-  site: process.env.ASTRO_SITE || 'https://pzhang15.github.io',
+  site: process.env.ASTRO_SITE || process.env.CF_PAGES_URL || 'https://pzhang15.github.io',
   base: process.env.ASTRO_BASE || undefined,
   integrations: [
     mdx(),

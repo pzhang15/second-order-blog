@@ -18,10 +18,12 @@ const seedImages = fs.existsSync(imgDir)
   : [];
 
 const rawBase = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
+const siteOrigin = (Astro.site || new URL('https://pzhang15.github.io')).origin;
+const liveSiteUrl = `${siteOrigin}${rawBase}`;
 const studioSeed = {
   basePath: rawBase,
   repo: 'pzhang15/second-order-blog',
-  liveSiteUrl: 'https://pzhang15.github.io/second-order-blog',
+  liveSiteUrl,
   items: seedItems,
   images: seedImages,
   profile: profileSeed,

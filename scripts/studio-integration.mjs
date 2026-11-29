@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 
 const REPO_SLUG = 'pzhang15/second-order-blog';
-const LIVE_SITE_URL = 'https://pzhang15.github.io/second-order-blog';
+const LIVE_SITE_URL = `${(process.env.ASTRO_SITE || 'https://pzhang15.github.io').replace(/\/$/, '')}${(process.env.ASTRO_BASE ?? '/second-order-blog').replace(/\/$/, '')}`;
 
 function parseFrontmatterFile(rawContent) {
   const match = rawContent.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);

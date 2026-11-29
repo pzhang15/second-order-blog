@@ -94,7 +94,7 @@ const STORAGE_TOKEN_KEY = 'pz_studio_gh_token';
 const seed = window.__STUDIO_SEED__ || {
   basePath: '',
   repo: 'pzhang15/second-order-blog',
-  liveSiteUrl: 'https://pzhang15.github.io/second-order-blog',
+  liveSiteUrl: typeof window !== 'undefined' ? window.location.origin : '',
   items: [],
   images: [],
   profile: { nowUpdated: todayStr().slice(0, 7), nowItems: { zh: [], en: [] }, projects: { zh: [], en: [] } },

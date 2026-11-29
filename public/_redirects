@@ -1,0 +1,6 @@
+# Cloudflare Pages Permanent Redirects (301)
+# Add entries here whenever an essay slug is renamed to preserve external backlinks.
+/rss.xml /zh/rss.xml 301
+/feed /zh/rss.xml 301
+/blog /zh/writing 301
+/en/blog /en/writing 301

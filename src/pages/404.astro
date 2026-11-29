@@ -1,0 +1,30 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { withBase } from '../i18n/ui';
+---
+<BaseLayout
+  lang="zh"
+  title="404 · 页面未找到 / Page Not Found"
+  description="请求的页面可能已移动或归档。"
+  alternateUrl="/en"
+>
+  <section class="section-block" style="padding: 84px 0 96px;">
+    <div class="container">
+      <div class="surface-panel" style="max-width: 680px; margin: 0 auto; padding: 44px 36px; text-align: center;">
+        <p class="hero-eyebrow" style="margin-bottom: 12px;">404 · SIGNAL NOT FOUND</p>
+        <h1 class="article-title" style="margin-bottom: 14px;">这页札记似乎还未落笔</h1>
+        <p class="article-subtitle" style="margin-bottom: 28px;">
+          你访问的链接可能已调整路径或尚未发布。<br />
+          <span style="font-size: 0.94rem; color: var(--ink-muted);">
+            The page you’re looking for may have moved or hasn’t been written yet.
+          </span>
+        </p>
+        <div class="hero-actions" style="justify-content: center;">
+          <a href={withBase('/zh')} class="btn-primary">返回中文首页</a>
+          <a href={withBase('/en')} class="btn-secondary">English Home</a>
+          <a href={withBase('/zh/writing')} class="btn-secondary">浏览深度写作 →</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

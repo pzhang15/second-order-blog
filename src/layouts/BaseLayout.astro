@@ -55,6 +55,13 @@ function isActive(segment: string): boolean {
         }
       })();
     </script>
+    {import.meta.env.PUBLIC_CF_BEACON_TOKEN && (
+      <script
+        defer
+        src="https://static.cloudflareinsights.com/beacon.min.js"
+        data-cf-beacon={JSON.stringify({ token: import.meta.env.PUBLIC_CF_BEACON_TOKEN })}
+      ></script>
+    )}
   </head>
   <body>
     <header class="site-header">
