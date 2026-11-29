@@ -1,0 +1,7 @@
+---
+import HomeView from '../../components/HomeView.astro';
+import type { Lang } from '../../config/site';
+export function getStaticPaths() { return [{ params: { lang: 'zh' } }, { params: { lang: 'en' } }]; }
+const { lang } = Astro.params as { lang: Lang };
+---
+<HomeView lang={lang} />

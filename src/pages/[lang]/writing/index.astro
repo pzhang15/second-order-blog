@@ -1,0 +1,56 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import EssayCard from '../../../components/EssayCard.astro';
+import type { Lang, Pillar } from '../../../config/site';
+import { UI } from '../../../i18n/ui';
+export function getStaticPaths() { return [{ params: { lang: 'zh' } }, { params: { lang: 'en' } }]; }
+const { lang } = Astro.params as { lang: Lang };
+const otherLang: Lang = lang === 'zh' ? 'en' : 'zh';
+const t = UI[lang];
+const allWriting = await getCollection('writing');
+const otherLangKeys = new Set(allWriting.filter((e) => e.data.lang === otherLang).map((e) => e.data.translationKey));
+const essays = allWriting.filter((e) => e.data.lang === lang).sort((a, b) => b.data.publishedAt.valueOf() - a.data.publishedAt.valueOf());
+const pillars: Pillar[] = ['ai-research', 'product', 'second-order'];
+---
+<BaseLayout lang={lang} title={t.writing.archiveTitle} description={t.writing.archiveLead} alternateUrl={`/${otherLang}/writing`}>
+  <section class="section-block" style="padding-top: 48px;">
+    <div class="container">
+      <header style="max-width: 680px; margin-bottom: 34px;"><h1 class="article-title">{t.writing.archiveTitle}</h1><p class="article-subtitle">{t.writing.archiveLead}</p></header>
+      <div class="filter-bar">
+        <div class="filter-pills">
+          <button type="button" class="filter-pill active" data-filter="all">{t.writing.filterAll}</button>
+          {pillars.map((p) => (<button type="button" class="filter-pill" data-filter={p}>{t.pillars.items[p].label}</button>))}
+        </div>
+        <input id="essay-search-input" type="search" class="search-input" placeholder={t.writing.searchPlaceholder} />
+      </div>
+      <div id="essay-archive-list" class="essay-list">
+        {essays.map((post) => (<EssayCard lang={lang} slugKey={post.data.slugKey} title={post.data.title} description={post.data.description} pillar={post.data.pillar} status={post.data.status} readingMinutes={post.data.readingMinutes} publishedAt={post.data.publishedAt} coverImage={post.data.coverImage} hasTranslation={otherLangKeys.has(post.data.translationKey)} tags={post.data.tags} />))}
+      </div>
+      <p id="essay-empty-state" style="display: none; text-align: center; padding: 42px 0; color: var(--ink-muted);">{t.writing.emptyResult}</p>
+    </div>
+  </section>
+  <script is:inline>
+    (function () {
+      const pills = document.querySelectorAll('[data-filter]');
+      const searchInput = document.getElementById('essay-search-input');
+      const cards = document.querySelectorAll('#essay-archive-list .essay-card');
+      const emptyState = document.getElementById('essay-empty-state');
+      let activeFilter = new URLSearchParams(window.location.search).get('pillar') || 'all';
+      pills.forEach((b) => b.classList.toggle('active', b.getAttribute('data-filter') === activeFilter));
+      function apply() {
+        const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+        let count = 0;
+        cards.forEach((c) => {
+          const show = (activeFilter === 'all' || c.getAttribute('data-pillar') === activeFilter) && (!q || (c.getAttribute('data-search') || '').includes(q));
+          c.style.display = show ? '' : 'none';
+          if (show) count++;
+        });
+        if (emptyState) emptyState.style.display = count === 0 ? 'block' : 'none';
+      }
+      pills.forEach((b) => b.addEventListener('click', () => { activeFilter = b.getAttribute('data-filter') || 'all'; pills.forEach((x) => x.classList.toggle('active', x === b)); apply(); }));
+      if (searchInput) searchInput.addEventListener('input', apply);
+      apply();
+    })();
+  </script>
+</BaseLayout>

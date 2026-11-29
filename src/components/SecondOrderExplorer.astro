@@ -1,0 +1,42 @@
+---
+import type { Lang } from '../config/site';
+interface Props { lang?: Lang; }
+const { lang = 'zh' } = Astro.props;
+const scenarios = lang === 'zh'
+  ? [
+      { id: 'memory', tab: '长期记忆 Agent', firstTitle: '一阶技术突破', firstBody: '跨会话情景记忆与时序知识图谱成熟，检索召回率提升，对话上下文可跨数月延续。', productTitle: '产品范式迁移', productBody: '软件从「单次指令工具」变为「伴随式数字幕僚」，默认预填偏好并主动代写决策草案。', secondTitle: '二阶人文涟漪', secondBody: '人类对「选择性遗忘」的权利被削弱；过往偏好不断自我强化，可能导致个体审美与立场的路径锁定。' },
+      { id: 'coding', tab: '自主软件工程', firstTitle: '一阶技术突破', firstBody: '测试时搜索与多文件语义执行闭环，使生成代码的端到端通过率跨越可用阈值。', productTitle: '产品范式迁移', productBody: 'IDE 重心从「字符编辑器」转向「意图规约与差异审阅台（Spec & Diff Review）」。', secondTitle: '二阶人文涟漪', secondBody: '初级工程师失去通过重复造轮子习得系统直觉的阶梯，团队知识传承与审美判断标准面临断层重构。' },
+      { id: 'epistemic', tab: '综合研究代理', firstTitle: '一阶技术突破', firstBody: '多跳深度检索与长文档综合摘要可在数分钟内扫描上百份原始文献。', productTitle: '产品范式迁移', productBody: '搜索引擎从返回「十条蓝色链接」演变为直接交付结构化结论报告。', secondTitle: '二阶人文涟漪', secondBody: '「阅读摩擦」消失的同时，偶遇异质观点（Serendipity）的概率下降，深度独立慢思考成为稀缺奢侈品。' }
+    ]
+  : [
+      { id: 'memory', tab: 'Persistent Agent Memory', firstTitle: '1st-Order Breakthrough', firstBody: 'Episodic graphs and hybrid retrieval preserve months of personal context with high precision.', productTitle: 'Product Paradigm Shift', productBody: 'Software evolves from stateless command tools into ambient chiefs-of-staff that pre-draft decisions.', secondTitle: '2nd-Order Human Ripple', secondBody: 'The right to productive forgetting erodes; past preferences compound into subtle epistemic lock-in.' },
+      { id: 'coding', tab: 'Autonomous Engineering', firstTitle: '1st-Order Breakthrough', firstBody: 'Test-time verification loops push multi-file synthesis across reliability thresholds.', productTitle: 'Product Paradigm Shift', productBody: 'IDEs pivot from keystroke editors to specification studios and architectural review surfaces.', secondTitle: '2nd-Order Human Ripple', secondBody: 'Apprenticeship via low-level struggle shrinks, forcing new rituals for cultivating systems intuition.' },
+      { id: 'epistemic', tab: 'Deep Research Synthesis', firstTitle: '1st-Order Breakthrough', firstBody: 'Multi-hop retrieval agents condense hundreds of primary sources into coherent briefs within minutes.', productTitle: 'Product Paradigm Shift', productBody: 'Information products move from ranked link lists to synthesized, citation-backed position memos.', secondTitle: '2nd-Order Human Ripple', secondBody: 'Removing reading friction also removes productive resistance—making primary-source inquiry a rare discipline.' }
+    ];
+---
+<section class="ripple-widget" data-ripple-widget>
+  <div class="editorial-callout-label">{lang === 'zh' ? 'INTERACTIVE MODEL · 一阶技术 → 产品演化 → 二阶人文推演器' : 'INTERACTIVE MODEL · 1ST-ORDER TECH → PRODUCT → 2ND-ORDER HUMANITY'}</div>
+  <div class="ripple-tabs">
+    {scenarios.map((item, idx) => (<button type="button" class:list={['ripple-tab', { active: idx === 0 }]} data-target={item.id}>{item.tab}</button>))}
+  </div>
+  {scenarios.map((item, idx) => (
+    <div class="ripple-stage" data-panel={item.id} style={idx === 0 ? '' : 'display: none;'}>
+      <div class="ripple-step"><div class="ripple-step-order">01 · FIRST-ORDER</div><h4>{item.firstTitle}</h4><p>{item.firstBody}</p></div>
+      <div class="ripple-step"><div class="ripple-step-order">02 · PRODUCT SHIFT</div><h4>{item.productTitle}</h4><p>{item.productBody}</p></div>
+      <div class="ripple-step"><div class="ripple-step-order">03 · SECOND-ORDER</div><h4>{item.secondTitle}</h4><p>{item.secondBody}</p></div>
+    </div>
+  ))}
+</section>
+<script is:inline>
+  document.querySelectorAll('[data-ripple-widget]').forEach((widget) => {
+    const tabs = widget.querySelectorAll('[data-target]');
+    const panels = widget.querySelectorAll('[data-panel]');
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const target = tab.getAttribute('data-target');
+        tabs.forEach((t) => t.classList.toggle('active', t === tab));
+        panels.forEach((p) => { p.style.display = p.getAttribute('data-panel') === target ? 'grid' : 'none'; });
+      });
+    });
+  });
+</script>

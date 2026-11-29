@@ -1,0 +1,21 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import type { Lang } from '../../config/site';
+import { UI, getPillarLabel } from '../../i18n/ui';
+export function getStaticPaths() { return [{ params: { lang: 'zh' } }, { params: { lang: 'en' } }]; }
+const { lang } = Astro.params as { lang: Lang };
+const otherLang: Lang = lang === 'zh' ? 'en' : 'zh';
+const t = UI[lang];
+const notes = (await getCollection('notes')).filter((e) => e.data.lang === lang).sort((a, b) => b.data.publishedAt.valueOf() - a.data.publishedAt.valueOf());
+---
+<BaseLayout lang={lang} title={t.signals.pageTitle} description={t.signals.pageLead} alternateUrl={`/${otherLang}/notes`}>
+  <section class="section-block" style="padding-top: 48px;">
+    <div class="container"><div class="container-reading">
+      <header style="margin-bottom: 32px;"><h1 class="article-title">{t.signals.pageTitle}</h1><p class="article-subtitle">{t.signals.pageLead}</p></header>
+      <div class="surface-panel">
+        {notes.map((n) => (<article class="signal-item"><div class="essay-meta-row"><span class={`pillar-tag ${n.data.pillar}`}>{getPillarLabel(lang, n.data.pillar)}</span><span>{n.data.publishedAt.toISOString().slice(0, 10)}</span></div><h2 style="font-family: var(--font-serif); font-size: 1.24rem; margin: 0 0 8px;">{n.data.title}</h2><p class="signal-body">{n.data.summary}</p></article>))}
+      </div>
+    </div></div>
+  </section>
+</BaseLayout>

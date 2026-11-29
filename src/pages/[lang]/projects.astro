@@ -1,0 +1,24 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { SITE, type Lang } from '../../config/site';
+import { UI } from '../../i18n/ui';
+export function getStaticPaths() { return [{ params: { lang: 'zh' } }, { params: { lang: 'en' } }]; }
+const { lang } = Astro.params as { lang: Lang };
+const otherLang: Lang = lang === 'zh' ? 'en' : 'zh';
+const t = UI[lang];
+---
+<BaseLayout lang={lang} title={t.projects.pageTitle} description={t.projects.pageLead} alternateUrl={`/${otherLang}/projects`}>
+  <section class="section-block" style="padding-top: 48px;">
+    <div class="container">
+      <header style="max-width: 680px; margin-bottom: 36px;"><h1 class="article-title">{t.projects.pageTitle}</h1><p class="article-subtitle">{t.projects.pageLead}</p></header>
+      <div class="projects-grid">
+        {SITE.projects[lang].map((proj) => (
+          <a href={proj.href} target="_blank" rel="noreferrer" class="project-card">
+            <div><div style="font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-muted); margin-bottom: 8px;">{proj.period}</div><h2 style="font-family: var(--font-serif); font-size: 1.3rem; margin: 0 0 10px;">{proj.title}</h2><p style="margin: 0; font-size: 0.94rem; color: var(--ink-secondary);">{proj.summary}</p></div>
+            <div class="project-tags">{proj.tags.map((tag) => <span class="chip">{tag}</span>)}</div>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+</BaseLayout>

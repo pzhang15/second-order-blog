@@ -1,0 +1,8 @@
+---
+interface Props { label?: string; }
+const { label = 'SECOND-ORDER NOTE' } = Astro.props;
+---
+<aside class="editorial-callout">
+  <div class="editorial-callout-label">{label}</div>
+  <div><slot /></div>
+</aside>

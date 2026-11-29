@@ -1,0 +1,25 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { SITE, type Lang } from '../../config/site';
+import { UI } from '../../i18n/ui';
+export function getStaticPaths() { return [{ params: { lang: 'zh' } }, { params: { lang: 'en' } }]; }
+const { lang } = Astro.params as { lang: Lang };
+const otherLang: Lang = lang === 'zh' ? 'en' : 'zh';
+const t = UI[lang];
+---
+<BaseLayout lang={lang} title={t.about.title} description={t.about.subtitle} alternateUrl={`/${otherLang}/about`}>
+  <section class="section-block" style="padding-top: 48px;">
+    <div class="container"><div class="container-reading">
+      <header style="margin-bottom: 32px;"><h1 class="article-title">{t.about.title}</h1><p class="article-subtitle">{t.about.subtitle}</p></header>
+      <div class="prose">
+        {lang === 'zh' ? (
+          <><p>我是 <strong>Patrick Zhang</strong>，目前从事企业级 AI 技术研发与智能系统实践（Snowflake AI）。相比追逐每周更迭的模型发布热点，我更关注在三年乃至十年尺度上依然成立的结构性问题：<strong>AI 底层研究（一阶现实）</strong>、<strong>产品思考（人机协作原语）</strong>与<strong>二阶人文思考（深层社会与认知涟漪）</strong>。</p><h2>近期专注 (/now · {SITE.nowUpdated})</h2></>
+        ) : (
+          <><p>I am <strong>Patrick Zhang</strong>, working on enterprise AI systems and reasoning architectures (Snowflake AI). This bilingual garden organizes my work along three interlocking axes: <strong>AI Research</strong>, <strong>Product Thinking</strong>, and <strong>Second-Order Humanities</strong>.</p><h2>What I’m Focused On Now (/now · {SITE.nowUpdated})</h2></>
+        )}
+        <ul class="now-list">{SITE.nowItems[lang].map((item) => (<li style="list-style: none;"><strong>{item.label}</strong>{item.detail}</li>))}</ul>
+        <div style="display: flex; gap: 12px; margin-top: 24px;"><a href={SITE.social.github} target="_blank" rel="noreferrer" class="btn-primary">GitHub (@{SITE.githubHandle})</a><a href={`/${lang}/rss.xml`} class="btn-secondary">{t.footer.rssLabel}</a></div>
+      </div>
+    </div></div>
+  </section>
+</BaseLayout>

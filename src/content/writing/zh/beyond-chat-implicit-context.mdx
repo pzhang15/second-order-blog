@@ -1,0 +1,28 @@
+---
+title: "超越对话框：AI Native 软件的隐式上下文与渐进式自治设计"
+description: "为什么「右边栏塞一个聊天框」只是过渡态？真正优秀的 AI 产品把提示词消融在工作流上下文中，并为不同风险半径设计平滑的信任阶梯。"
+lang: "zh"
+slugKey: "beyond-chat-implicit-context"
+translationKey: "beyond-chat-implicit-context"
+pillar: "product"
+status: "evergreen"
+featured: true
+readingMinutes: 8
+publishedAt: 2026-10-29
+coverImage: "/images/product-craft-motif.svg"
+tags: ["Product Design", "HCI", "AI-Native UX"]
+---
+
+import Callout from '../../../components/Callout.astro';
+
+聊天框是最通用的调试接口，但它绝不是最高效的生产力界面。**强迫用户把复杂的空间与上下文序列化成自然语言，伴随着高昂的「表述税（Articulation Tax）」。**
+
+## 一流 AI 产品的三个交互原语
+
+1. **环境即提示词（Workspace as Implicit Prompt）**：当前打开的表结构、光标停留位置与刚刚撤销的两次修改，本身就是密度最高的意图信号。
+2. **可审阅的中间态（Inspectable Diffs over Prose）**：用结构化差异视图（Diff）与计划卡片代替冗长寒暄。
+3. **渐进式自治阶梯（Progressive Autonomy Ladder）**：按操作的可逆性与爆炸半径动态调节控制权。
+
+<Callout label="PRODUCT TASTE · 产品品味试金石">
+**当模型判断错了的时候，用户纠正它的成本，是否低于自己从头手写一遍的成本？** 如果回退比亲自动手还累，信任就会迅速归零。
+</Callout>

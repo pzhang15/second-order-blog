@@ -1,0 +1,51 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { SITE, type Lang } from '../../../config/site';
+import { UI, getPillarLabel } from '../../../i18n/ui';
+export async function getStaticPaths() {
+  const allPosts = await getCollection('writing');
+  return allPosts.map((entry) => {
+    const otherLang: Lang = entry.data.lang === 'zh' ? 'en' : 'zh';
+    const counterpart = allPosts.find((c) => c.data.lang === otherLang && c.data.translationKey === entry.data.translationKey);
+    return { params: { lang: entry.data.lang, slug: entry.data.slugKey }, props: { entry, counterpartSlug: counterpart ? counterpart.data.slugKey : null } };
+  });
+}
+const { entry, counterpartSlug } = Astro.props;
+const lang = entry.data.lang as Lang;
+const otherLang: Lang = lang === 'zh' ? 'en' : 'zh';
+const t = UI[lang];
+const alternateUrl = counterpartSlug ? `/${otherLang}/writing/${counterpartSlug}` : `/${otherLang}/writing`;
+const { Content } = await render(entry);
+const pubDate = entry.data.publishedAt.toISOString().slice(0, 10);
+---
+<BaseLayout lang={lang} title={entry.data.title} description={entry.data.description} alternateUrl={alternateUrl} ogImage={entry.data.coverImage}>
+  <div id="reading-progress-bar" class="reading-progress"></div>
+  <article class="article-shell">
+    <div class="container">
+      <header class="article-header">
+        <div class="article-top-bar">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <a href={`/${lang}/writing`} style="font-size: 0.85rem; color: var(--ink-muted);">← {t.nav.writing}</a>
+            <span class={`pillar-tag ${entry.data.pillar}`}>{getPillarLabel(lang, entry.data.pillar)}</span>
+            <span class="status-badge">{t.writing.status[entry.data.status]}</span>
+          </div>
+          {counterpartSlug && (<a href={`/${otherLang}/writing/${counterpartSlug}`} class="translation-pill">{t.writing.readOtherLang}</a>)}
+        </div>
+        <h1 class="article-title">{entry.data.title}</h1>
+        <p class="article-subtitle">{entry.data.description}</p>
+        <div class="article-byline"><span>{SITE.author[lang]}</span><span>· {pubDate}</span><span>· {entry.data.readingMinutes} {t.writing.readTimeSuffix}</span></div>
+      </header>
+      {entry.data.coverImage && (<figure class="article-cover"><img src={entry.data.coverImage} alt={entry.data.title} /></figure>)}
+      <div class="prose"><Content /></div>
+      <footer class="author-card">
+        <div><div style="font-family: var(--font-serif); font-size: 1.15rem; font-weight: 600;">{SITE.author[lang]}</div><p style="margin: 4px 0 0; font-size: 0.9rem; color: var(--ink-secondary);">{SITE.roleLine[lang]}</p></div>
+        <div style="display: flex; gap: 10px;"><a href={`/${lang}/about`} class="btn-secondary">{lang === 'zh' ? '关于作者' : 'About & /now'}</a><a href={`/${lang}/rss.xml`} class="btn-primary">RSS</a></div>
+      </footer>
+    </div>
+  </article>
+  <script is:inline>
+    const bar = document.getElementById('reading-progress-bar');
+    if (bar) window.addEventListener('scroll', () => { const h = document.documentElement.scrollHeight - window.innerHeight; bar.style.width = (h > 0 ? Math.min(100, (window.scrollY / h) * 100) : 0) + '%'; }, { passive: true });
+  </script>
+</BaseLayout>
