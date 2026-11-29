@@ -72,7 +72,10 @@ function isActive(segment: string): boolean {
         </div>
         <div class="nav-controls">
           <a id="lang-switcher-btn" href={switchHref} class="lang-switch">{lang === 'zh' ? 'EN' : '中文'}</a>
-          <button id="theme-toggle-btn" type="button" class="theme-toggle" aria-label="Toggle theme">◐</button>
+          <button id="theme-toggle-btn" type="button" class="theme-toggle" aria-label="Toggle Light / Dark mode">
+            <span id="theme-toggle-icon" aria-hidden="true">🌙</span>
+            <span id="theme-toggle-label">Dark</span>
+          </button>
         </div>
       </nav>
     </header>
@@ -93,15 +96,33 @@ function isActive(segment: string): boolean {
       </div>
     </footer>
     <script is:inline>
-      const themeBtn = document.getElementById('theme-toggle-btn');
-      if (themeBtn) {
-        themeBtn.addEventListener('click', () => {
+      (function () {
+        const themeBtn = document.getElementById('theme-toggle-btn');
+        const iconEl = document.getElementById('theme-toggle-icon');
+        const labelEl = document.getElementById('theme-toggle-label');
+        function syncThemeButton() {
           const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-          if (isDark) document.documentElement.removeAttribute('data-theme');
-          else document.documentElement.setAttribute('data-theme', 'dark');
-          localStorage.setItem('pz-theme', isDark ? 'light' : 'dark');
+          if (iconEl) iconEl.textContent = isDark ? '☀️' : '🌙';
+          if (labelEl) labelEl.textContent = isDark ? 'Light' : 'Dark';
+        }
+        syncThemeButton();
+        if (themeBtn) {
+          themeBtn.addEventListener('click', () => {
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            if (isDark) document.documentElement.removeAttribute('data-theme');
+            else document.documentElement.setAttribute('data-theme', 'dark');
+            localStorage.setItem('pz-theme', isDark ? 'light' : 'dark');
+            syncThemeButton();
+          });
+        }
+        window.addEventListener('storage', (e) => {
+          if (e.key === 'pz-theme') {
+            if (e.newValue === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+            else document.documentElement.removeAttribute('data-theme');
+            syncThemeButton();
+          }
         });
-      }
+      })();
     </script>
   </body>
 </html>

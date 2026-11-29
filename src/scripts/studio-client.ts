@@ -161,6 +161,8 @@ let selectedLibraryGroupKey = '';
 let selectedExistingPaths: string[] = [];
 let studioMode: StudioMode = 'writing';
 let profileLang: Lang = 'zh';
+let bilingualEditMode: 'parallel' | 'zh' | 'en' = 'parallel';
+let lastFocusedParallelLang: Lang = 'zh';
 let editorViewMode: 'write' | 'split' | 'preview' = window.innerWidth > 1180 ? 'split' : 'write';
 let publishStrategy: PublishStrategy = 'direct';
 let pollTimer: number | null = null;
@@ -358,8 +360,8 @@ function formatInlineMd(line: string): string {
   return out;
 }
 
-function renderMarkdownPreview(d: StudioDraft): string {
-  const lang = d.activeLang;
+function renderMarkdownPreview(d: StudioDraft, langOverride?: Lang): string {
+  const lang = langOverride || d.activeLang;
   const loc = d[lang];
   const pillarMap: Record<Pillar, string> = {
     'ai-research': lang === 'zh' ? 'AI 技术研究' : 'AI Research',
@@ -1097,6 +1099,8 @@ function syncFormFromDraft() {
   const metaGrid = el('manuscript-meta-grid');
   const toolbarEl = el('markdown-toolbar');
   const stage = el('manuscript-stage');
+  const parallelEditor = el('parallel-editor-stage');
+  const parallelPreview = el('parallel-preview-stage');
   const profilePanel = el('profile-editor-panel');
   const langScopeGroup = el('lang-scope-group');
   const viewGroup = el('editor-view-group');
@@ -1110,6 +1114,8 @@ function syncFormFromDraft() {
     if (metaGrid) metaGrid.style.display = 'none';
     if (toolbarEl) toolbarEl.style.display = 'none';
     if (stage) stage.style.display = 'none';
+    if (parallelEditor) parallelEditor.style.display = 'none';
+    if (parallelPreview) parallelPreview.style.display = 'none';
     if (langScopeGroup) langScopeGroup.style.display = 'none';
     if (viewGroup) viewGroup.style.display = 'none';
     if (el('bilingual-edit-switcher')) el('bilingual-edit-switcher').style.display = 'none';
@@ -1121,7 +1127,6 @@ function syncFormFromDraft() {
 
   if (profilePanel) profilePanel.style.display = 'none';
   if (metaGrid) metaGrid.style.display = 'grid';
-  if (stage) stage.style.display = 'grid';
   if (langScopeGroup) langScopeGroup.style.display = 'inline-flex';
   if (viewGroup) viewGroup.style.display = '';
 
@@ -1133,12 +1138,15 @@ function syncFormFromDraft() {
   if (draft.langScope === 'zh') draft.activeLang = 'zh';
   if (draft.langScope === 'en') draft.activeLang = 'en';
 
+  const isParallelMode = draft.langScope === 'bilingual' && bilingualEditMode === 'parallel';
+
   // Active editing language switch (visible when bilingual)
   const biSwitch = el('bilingual-edit-switcher');
   if (biSwitch) {
     biSwitch.style.display = draft.langScope === 'bilingual' ? 'inline-flex' : 'none';
+    const currentBiKey = bilingualEditMode === 'parallel' ? 'parallel' : draft.activeLang;
     biSwitch.querySelectorAll<HTMLButtonElement>('[data-edit-lang]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.editLang === draft.activeLang);
+      b.classList.toggle('active', b.dataset.editLang === currentBiKey);
     });
   }
 
@@ -1147,19 +1155,47 @@ function syncFormFromDraft() {
     b.classList.toggle('active', b.dataset.viewBtn === editorViewMode);
   });
 
-  const writeWrap = el('manuscript-write-wrap');
-  const previewWrap = el('manuscript-preview-wrap');
-  if (stage && writeWrap && previewWrap) {
-    stage.classList.toggle('split-view', editorViewMode === 'split');
-    writeWrap.style.display = editorViewMode === 'preview' ? 'none' : 'flex';
-    previewWrap.style.display = editorViewMode === 'write' ? 'none' : 'block';
-  }
+  // Hide duplicate single-lang title/desc/tags inputs when in Parallel ZH || EN mode
+  const titleWrap = el('field-title')?.closest('.studio-field') as HTMLElement | null;
+  const descWrap = el('field-description')?.closest('.studio-field') as HTMLElement | null;
+  const tagsWrap = el('field-tags')?.closest('.studio-field') as HTMLElement | null;
+  if (titleWrap) titleWrap.style.display = isParallelMode ? 'none' : '';
+  if (descWrap) descWrap.style.display = isParallelMode ? 'none' : '';
 
   // Toggle writing-only fields vs notes fields
   const isWriting = draft.kind === 'writing';
   document.querySelectorAll<HTMLElement>('.writing-only-field').forEach((f) => {
     f.style.display = isWriting ? '' : 'none';
   });
+  if (tagsWrap) tagsWrap.style.display = isWriting && !isParallelMode ? '' : 'none';
+
+  const writeWrap = el('manuscript-write-wrap');
+  const previewWrap = el('manuscript-preview-wrap');
+  if (isParallelMode) {
+    if (stage) stage.style.display = 'none';
+    if (parallelEditor) parallelEditor.style.display = editorViewMode === 'preview' ? 'none' : 'grid';
+    if (parallelPreview) parallelPreview.style.display = editorViewMode === 'write' ? 'none' : 'grid';
+
+    el<HTMLInputElement>('p-zh-title').value = draft.zh.title;
+    el<HTMLInputElement>('p-zh-desc').value = draft.zh.description;
+    el<HTMLInputElement>('p-zh-tags').value = draft.zh.tagsText;
+    el<HTMLTextAreaElement>('p-zh-body').value = draft.zh.body;
+
+    el<HTMLInputElement>('p-en-title').value = draft.en.title;
+    el<HTMLInputElement>('p-en-desc').value = draft.en.description;
+    el<HTMLInputElement>('p-en-tags').value = draft.en.tagsText;
+    el<HTMLTextAreaElement>('p-en-body').value = draft.en.body;
+  } else {
+    if (parallelEditor) parallelEditor.style.display = 'none';
+    if (parallelPreview) parallelPreview.style.display = 'none';
+    if (stage && writeWrap && previewWrap) {
+      stage.style.display = 'grid';
+      stage.classList.toggle('split-view', editorViewMode === 'split');
+      writeWrap.style.display = editorViewMode === 'preview' ? 'none' : 'flex';
+      previewWrap.style.display = editorViewMode === 'write' ? 'none' : 'block';
+    }
+  }
+
   const descLabel = el('field-desc-label');
   if (descLabel) {
     descLabel.textContent = isWriting
@@ -1207,19 +1243,36 @@ function updatePreviewAndStats() {
     return;
   }
 
-  const previewEl = el('manuscript-preview-content');
-  if (previewEl) {
-    previewEl.innerHTML = renderMarkdownPreview(draft);
+  const isParallelMode = draft.langScope === 'bilingual' && bilingualEditMode === 'parallel';
+
+  if (isParallelMode) {
+    const pZh = el('parallel-preview-zh');
+    const pEn = el('parallel-preview-en');
+    if (pZh) pZh.innerHTML = renderMarkdownPreview(draft, 'zh');
+    if (pEn) pEn.innerHTML = renderMarkdownPreview(draft, 'en');
+    const zhLen = (draft.zh.body || draft.zh.description).length;
+    const enLen = (draft.en.body || draft.en.description).length;
+    const zhMini = el('stat-zh-mini');
+    const enMini = el('stat-en-mini');
+    if (zhMini) zhMini.textContent = `${zhLen} 字 · ${estimateReadingMinutes(draft.zh.body || draft.zh.description)}m`;
+    if (enMini) enMini.textContent = `${enLen} chars · ${estimateReadingMinutes(draft.en.body || draft.en.description)}m`;
+    if (wordStat) {
+      wordStat.textContent = `中英并行 · ZH ${zhLen} 字 ∥ EN ${enLen} 字符`;
+    }
+  } else {
+    const previewEl = el('manuscript-preview-content');
+    if (previewEl) {
+      previewEl.innerHTML = renderMarkdownPreview(draft);
+    }
+    const loc = draft[draft.activeLang];
+    const mins = estimateReadingMinutes(loc.body || loc.description);
+    if (wordStat) {
+      wordStat.textContent = `${draft.activeLang.toUpperCase()} · 预计 ${mins} 分钟阅读 · ${(loc.body || loc.description).length} 字符`;
+    }
   }
 
   const files = getCurrentPendingFiles();
   if (pathStat) pathStat.textContent = files.map((f) => f.path).join(' + ');
-
-  const loc = draft[draft.activeLang];
-  const mins = estimateReadingMinutes(loc.body || loc.description);
-  if (wordStat) {
-    wordStat.textContent = `${draft.activeLang.toUpperCase()} · 预计 ${mins} 分钟阅读 · ${(loc.body || loc.description).length} 字符`;
-  }
 
   const slugPreview =
     draft.slug.trim() ||
@@ -1238,13 +1291,17 @@ function setMobileTab(tab: 'library' | 'write' | 'preview' | 'pipeline') {
 }
 
 function insertAtCursor(snippet: string) {
-  const ta = el<HTMLTextAreaElement>('field-body');
+  const isParallelMode = draft.langScope === 'bilingual' && bilingualEditMode === 'parallel';
+  const targetLang: Lang = isParallelMode ? lastFocusedParallelLang : draft.activeLang;
+  const ta = el<HTMLTextAreaElement>(
+    isParallelMode ? (targetLang === 'zh' ? 'p-zh-body' : 'p-en-body') : 'field-body'
+  );
   if (!ta) return;
   const start = ta.selectionStart || 0;
   const end = ta.selectionEnd || 0;
   const val = ta.value;
   ta.value = val.slice(0, start) + snippet + val.slice(end);
-  draft[draft.activeLang].body = ta.value;
+  draft[targetLang].body = ta.value;
   ta.focus();
   ta.selectionStart = ta.selectionEnd = start + snippet.length;
   saveDraftToStorage();
@@ -1805,6 +1862,9 @@ async function initStudio() {
   document.querySelectorAll<HTMLButtonElement>('[data-scope-btn]').forEach((btn) => {
     btn.addEventListener('click', () => {
       draft.langScope = (btn.dataset.scopeBtn as LangScope) || 'zh';
+      if (draft.langScope === 'bilingual') {
+        bilingualEditMode = 'parallel';
+      }
       syncFormFromDraft();
       saveDraftToStorage();
     });
@@ -1812,11 +1872,47 @@ async function initStudio() {
 
   document.querySelectorAll<HTMLButtonElement>('[data-edit-lang]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      draft.activeLang = (btn.dataset.editLang as Lang) || 'zh';
+      const mode = btn.dataset.editLang as 'parallel' | 'zh' | 'en';
+      bilingualEditMode = mode || 'parallel';
+      if (mode === 'zh' || mode === 'en') {
+        draft.activeLang = mode;
+      }
       syncFormFromDraft();
       saveDraftToStorage();
     });
   });
+
+  // Parallel ZH || EN Input Bindings
+  const bindParallelInput = (id: string, langKey: Lang, field: keyof DraftLocaleFields) => {
+    const node = el<HTMLInputElement | HTMLTextAreaElement>(id);
+    if (!node) return;
+    node.addEventListener('focus', () => {
+      lastFocusedParallelLang = langKey;
+      draft.activeLang = langKey;
+    });
+    node.addEventListener('input', () => {
+      draft[langKey][field] = node.value;
+      saveDraftToStorage();
+      updatePreviewAndStats();
+    });
+    if (field === 'body') {
+      node.addEventListener('keydown', (e) => {
+        if ((e as KeyboardEvent).key === 'Tab') {
+          e.preventDefault();
+          lastFocusedParallelLang = langKey;
+          insertAtCursor('  ');
+        }
+      });
+    }
+  };
+  bindParallelInput('p-zh-title', 'zh', 'title');
+  bindParallelInput('p-zh-desc', 'zh', 'description');
+  bindParallelInput('p-zh-tags', 'zh', 'tagsText');
+  bindParallelInput('p-zh-body', 'zh', 'body');
+  bindParallelInput('p-en-title', 'en', 'title');
+  bindParallelInput('p-en-desc', 'en', 'description');
+  bindParallelInput('p-en-tags', 'en', 'tagsText');
+  bindParallelInput('p-en-body', 'en', 'body');
 
   document.querySelectorAll<HTMLButtonElement>('[data-view-btn]').forEach((btn) => {
     btn.addEventListener('click', () => {

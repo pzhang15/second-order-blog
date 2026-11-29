@@ -69,7 +69,10 @@ const studioSeed = {
           <div class="studio-topbar-right">
             <span id="studio-save-indicator" class="studio-save-state">自动暂存已开启</span>
             <a href={withBase('/zh')} class="studio-icon-btn hide-on-mobile">返回花园 ↗</a>
-            <button id="studio-theme-btn" type="button" class="studio-icon-btn" aria-label="切换明暗主题">◐</button>
+            <button id="studio-theme-btn" type="button" class="studio-icon-btn" aria-label="切换明暗主题">
+              <span id="studio-theme-icon" aria-hidden="true">🌙</span>
+              <span id="studio-theme-label">Dark</span>
+            </button>
           </div>
         </div>
       </header>
@@ -111,8 +114,9 @@ const studioSeed = {
                 <button type="button" class="seg-btn" data-scope-btn="bilingual">中英双语互链</button>
               </div>
               <div id="bilingual-edit-switcher" class="segmented-group" style="display: none;">
-                <button type="button" class="seg-btn active" data-edit-lang="zh">正在写 ZH</button>
-                <button type="button" class="seg-btn" data-edit-lang="en">正在写 EN</button>
+                <button type="button" class="seg-btn active" data-edit-lang="parallel">中英并行 ZH∥EN</button>
+                <button type="button" class="seg-btn" data-edit-lang="zh">仅写 ZH</button>
+                <button type="button" class="seg-btn" data-edit-lang="en">仅写 EN</button>
               </div>
             </div>
 
@@ -206,13 +210,47 @@ const studioSeed = {
             <button type="button" class="md-tool-btn" data-md-insert="explorer">+ 二阶推演器</button>
           </div>
 
-          <!-- Split Editor & Live Editorial Preview -->
+          <!-- Split Editor & Live Editorial Preview (Single Language) -->
           <div id="manuscript-stage" class="manuscript-stage split-view">
             <div id="manuscript-write-wrap" class="manuscript-editor-wrap">
               <textarea id="field-body" class="manuscript-textarea" spellcheck="false"></textarea>
             </div>
             <div id="manuscript-preview-wrap" class="manuscript-preview-wrap">
               <div id="manuscript-preview-content"></div>
+            </div>
+          </div>
+
+          <!-- Parallel ZH || EN Side-by-Side Editor -->
+          <div id="parallel-editor-stage" class="parallel-studio-grid" style="display: none;">
+            <div class="parallel-studio-col">
+              <div class="parallel-studio-col-head">
+                <span>中文版 · ZH MANUSCRIPT</span>
+                <span id="stat-zh-mini">0 字</span>
+              </div>
+              <input id="p-zh-title" type="text" class="studio-input" style="font-family: var(--font-serif); font-size: 1.12rem; font-weight: 600;" placeholder="中文标题..." />
+              <input id="p-zh-desc" type="text" class="studio-input" placeholder="中文摘要 / 思考切片正文..." />
+              <input id="p-zh-tags" type="text" class="studio-input writing-only-field" placeholder="中文标签（逗号分隔）..." />
+              <textarea id="p-zh-body" class="parallel-studio-textarea" spellcheck="false" placeholder="在此撰写中文正文（左侧中文，右侧英文并行对照）..."></textarea>
+            </div>
+            <div class="parallel-studio-col">
+              <div class="parallel-studio-col-head">
+                <span>English Edition · EN MANUSCRIPT</span>
+                <span id="stat-en-mini">0 chars</span>
+              </div>
+              <input id="p-en-title" type="text" class="studio-input" style="font-family: var(--font-serif); font-size: 1.12rem; font-weight: 600;" placeholder="English Title..." />
+              <input id="p-en-desc" type="text" class="studio-input" placeholder="English thesis summary / signal..." />
+              <input id="p-en-tags" type="text" class="studio-input writing-only-field" placeholder="English tags (comma separated)..." />
+              <textarea id="p-en-body" class="parallel-studio-textarea" spellcheck="false" placeholder="Draft the English counterpart side-by-side here..."></textarea>
+            </div>
+          </div>
+
+          <!-- Parallel ZH || EN Side-by-Side Live Preview -->
+          <div id="parallel-preview-stage" class="parallel-studio-grid" style="display: none; background: var(--bg-canvas);">
+            <div class="parallel-studio-col" style="padding: 24px;">
+              <div id="parallel-preview-zh"></div>
+            </div>
+            <div class="parallel-studio-col" style="padding: 24px;">
+              <div id="parallel-preview-en"></div>
             </div>
           </div>
 
@@ -403,15 +441,33 @@ const studioSeed = {
 
     <script is:inline define:vars={{ studioSeed }}>
       window.__STUDIO_SEED__ = studioSeed;
-      const studioThemeBtn = document.getElementById('studio-theme-btn');
-      if (studioThemeBtn) {
-        studioThemeBtn.addEventListener('click', () => {
+      (function () {
+        const studioThemeBtn = document.getElementById('studio-theme-btn');
+        const iconEl = document.getElementById('studio-theme-icon');
+        const labelEl = document.getElementById('studio-theme-label');
+        function syncStudioTheme() {
           const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-          if (isDark) document.documentElement.removeAttribute('data-theme');
-          else document.documentElement.setAttribute('data-theme', 'dark');
-          localStorage.setItem('pz-theme', isDark ? 'light' : 'dark');
+          if (iconEl) iconEl.textContent = isDark ? '☀️' : '🌙';
+          if (labelEl) labelEl.textContent = isDark ? 'Light' : 'Dark';
+        }
+        syncStudioTheme();
+        if (studioThemeBtn) {
+          studioThemeBtn.addEventListener('click', () => {
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            if (isDark) document.documentElement.removeAttribute('data-theme');
+            else document.documentElement.setAttribute('data-theme', 'dark');
+            localStorage.setItem('pz-theme', isDark ? 'light' : 'dark');
+            syncStudioTheme();
+          });
+        }
+        window.addEventListener('storage', (e) => {
+          if (e.key === 'pz-theme') {
+            if (e.newValue === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+            else document.documentElement.removeAttribute('data-theme');
+            syncStudioTheme();
+          }
         });
-      }
+      })();
     </script>
     <script src="../scripts/studio-client.ts"></script>
   </body>

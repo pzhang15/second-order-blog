@@ -7,16 +7,24 @@ export async function getStaticPaths() {
   const allPosts = await getCollection('writing');
   return allPosts.map((entry) => {
     const otherLang: Lang = entry.data.lang === 'zh' ? 'en' : 'zh';
-    const counterpart = allPosts.find((c) => c.data.lang === otherLang && c.data.translationKey === entry.data.translationKey);
-    return { params: { lang: entry.data.lang, slug: entry.data.slugKey }, props: { entry, counterpartSlug: counterpart ? counterpart.data.slugKey : null } };
+    const counterpart = allPosts.find((c) => c.data.lang === otherLang && c.data.translationKey === entry.data.translationKey) || null;
+    return {
+      params: { lang: entry.data.lang, slug: entry.data.slugKey },
+      props: { entry, counterpart },
+    };
   });
 }
-const { entry, counterpartSlug } = Astro.props;
+const { entry, counterpart } = Astro.props;
 const lang = entry.data.lang as Lang;
 const otherLang: Lang = lang === 'zh' ? 'en' : 'zh';
 const t = UI[lang];
+const counterpartSlug = counterpart ? counterpart.data.slugKey : null;
 const alternateUrl = counterpartSlug ? `/${otherLang}/writing/${counterpartSlug}` : `/${otherLang}/writing`;
 const { Content } = await render(entry);
+const counterpartRendered = counterpart ? await render(counterpart) : null;
+const CounterpartContent = counterpartRendered ? counterpartRendered.Content : null;
+const zhSide = lang === 'zh' ? { post: entry, Content } : counterpart && CounterpartContent ? { post: counterpart, Content: CounterpartContent } : null;
+const enSide = lang === 'en' ? { post: entry, Content } : counterpart && CounterpartContent ? { post: counterpart, Content: CounterpartContent } : null;
 const pubDate = entry.data.publishedAt.toISOString().slice(0, 10);
 ---
 <BaseLayout lang={lang} title={entry.data.title} description={entry.data.description} alternateUrl={alternateUrl} ogImage={entry.data.coverImage}>
@@ -25,19 +33,47 @@ const pubDate = entry.data.publishedAt.toISOString().slice(0, 10);
     <div class="container">
       <header class="article-header">
         <div class="article-top-bar">
-          <div style="display: flex; align-items: center; gap: 10px;">
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
             <a href={withBase(`/${lang}/writing`)} style="font-size: 0.85rem; color: var(--ink-muted);">← {t.nav.writing}</a>
             <span class={`pillar-tag ${entry.data.pillar}`}>{getPillarLabel(lang, entry.data.pillar)}</span>
             <span class="status-badge">{t.writing.status[entry.data.status]}</span>
           </div>
-          {counterpartSlug && (<a href={withBase(`/${otherLang}/writing/${counterpartSlug}`)} class="translation-pill">{t.writing.readOtherLang}</a>)}
+          {counterpartSlug && (
+            <div class="parallel-controls">
+              <button id="parallel-reading-toggle" type="button" class="parallel-toggle-btn">
+                {lang === 'zh' ? '中英并行 · ZH ∥ EN' : 'Parallel · ZH ∥ EN'}
+              </button>
+              <a href={withBase(`/${otherLang}/writing/${counterpartSlug}`)} class="translation-pill">{t.writing.readOtherLang}</a>
+            </div>
+          )}
         </div>
-        <h1 class="article-title">{entry.data.title}</h1>
-        <p class="article-subtitle">{entry.data.description}</p>
+        <div id="single-article-header-meta">
+          <h1 class="article-title">{entry.data.title}</h1>
+          <p class="article-subtitle">{entry.data.description}</p>
+        </div>
         <div class="article-byline"><span>{SITE.author[lang]}</span><span>· {pubDate}</span><span>· {entry.data.readingMinutes} {t.writing.readTimeSuffix}</span></div>
       </header>
       {entry.data.coverImage && (<figure class="article-cover"><img src={withBase(entry.data.coverImage)} alt={entry.data.title} /></figure>)}
-      <div class="prose"><Content /></div>
+
+      <div id="single-article-body" class="prose"><Content /></div>
+
+      {zhSide && enSide && (
+        <div id="parallel-article-body" class="parallel-reading-grid" style="display: none;">
+          <section class="parallel-col" lang="zh">
+            <span class="parallel-lang-badge">中文版 · ZH</span>
+            <h2 class="parallel-col-title">{zhSide.post.data.title}</h2>
+            <p class="parallel-col-desc">{zhSide.post.data.description}</p>
+            <div class="prose"><zhSide.Content /></div>
+          </section>
+          <section class="parallel-col" lang="en">
+            <span class="parallel-lang-badge">English Edition · EN</span>
+            <h2 class="parallel-col-title">{enSide.post.data.title}</h2>
+            <p class="parallel-col-desc">{enSide.post.data.description}</p>
+            <div class="prose"><enSide.Content /></div>
+          </section>
+        </div>
+      )}
+
       <footer class="author-card">
         <div><div style="font-family: var(--font-serif); font-size: 1.15rem; font-weight: 600;">{SITE.author[lang]}</div><p style="margin: 4px 0 0; font-size: 0.9rem; color: var(--ink-secondary);">{SITE.roleLine[lang]}</p></div>
         <div style="display: flex; gap: 10px;"><a href={withBase(`/${lang}/about`)} class="btn-secondary">{lang === 'zh' ? '关于作者' : 'About & /now'}</a><a href={withBase(`/${lang}/rss.xml`)} class="btn-primary">RSS</a></div>
@@ -47,5 +83,25 @@ const pubDate = entry.data.publishedAt.toISOString().slice(0, 10);
   <script is:inline>
     const bar = document.getElementById('reading-progress-bar');
     if (bar) window.addEventListener('scroll', () => { const h = document.documentElement.scrollHeight - window.innerHeight; bar.style.width = (h > 0 ? Math.min(100, (window.scrollY / h) * 100) : 0) + '%'; }, { passive: true });
+
+    const pBtn = document.getElementById('parallel-reading-toggle');
+    const singleBody = document.getElementById('single-article-body');
+    const singleHeader = document.getElementById('single-article-header-meta');
+    const parallelBody = document.getElementById('parallel-article-body');
+    if (pBtn && singleBody && parallelBody) {
+      let isParallel = localStorage.getItem('pz-parallel-reading') === '1';
+      function applyParallel() {
+        pBtn.classList.toggle('active', isParallel);
+        singleBody.style.display = isParallel ? 'none' : '';
+        if (singleHeader) singleHeader.style.display = isParallel ? 'none' : '';
+        parallelBody.style.display = isParallel ? 'grid' : 'none';
+      }
+      applyParallel();
+      pBtn.addEventListener('click', () => {
+        isParallel = !isParallel;
+        localStorage.setItem('pz-parallel-reading', isParallel ? '1' : '0');
+        applyParallel();
+      });
+    }
   </script>
 </BaseLayout>
