@@ -87,6 +87,7 @@ function isActive(segment: string): boolean {
           <a href={SITE.social.github} target="_blank" rel="noreferrer">GitHub (@{SITE.githubHandle})</a>
           <a href={withBase(`/${lang}/rss.xml`)}>{t.footer.rssLabel}</a>
           <a href={withBase('/llms.txt')}>/llms.txt</a>
+          <a href={withBase('/studio')}>{lang === 'zh' ? '写作台 · Studio' : 'Editorial Studio'}</a>
           <a href={switchHref}>{lang === 'zh' ? 'English Edition' : '中文版站点'}</a>
         </div>
       </div>

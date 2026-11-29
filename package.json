@@ -5,6 +5,7 @@
   "engines": { "node": ">=22.0.0" },
   "scripts": {
     "dev": "astro dev",
+    "studio": "astro dev --open /studio",
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",

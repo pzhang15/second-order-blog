@@ -1,0 +1,363 @@
+---
+import '../styles/index.css';
+import '../styles/studio.css';
+import fs from 'node:fs';
+import path from 'node:path';
+import { SITE } from '../config/site';
+import { withBase } from '../i18n/ui';
+import { scanLocalContent } from '../../scripts/studio-integration.mjs';
+
+const seedItems = scanLocalContent(process.cwd());
+const imgDir = path.join(process.cwd(), 'public/images');
+const seedImages = fs.existsSync(imgDir)
+  ? fs
+      .readdirSync(imgDir)
+      .filter((f) => /\.(svg|png|jpg|jpeg|webp|gif)$/i.test(f))
+      .map((f) => `/images/${f}`)
+  : [];
+
+const rawBase = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
+const studioSeed = {
+  basePath: rawBase,
+  repo: 'pzhang15/second-order-blog',
+  liveSiteUrl: 'https://pzhang15.github.io/second-order-blog',
+  items: seedItems,
+  images: seedImages,
+};
+---
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="theme-color" content="#1F1B18" />
+    <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
+    <link rel="manifest" href={withBase('/studio.webmanifest')} />
+    <title>2° Editorial Studio — {SITE.author.zh}</title>
+    <meta name="description" content="Second-Order Notes 撰写、审阅与 GitHub Pages 自动发布后台" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script is:inline>
+      (function () {
+        const saved = localStorage.getItem('pz-theme');
+        if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div class="studio-shell">
+      <!-- Sticky Header -->
+      <header class="studio-topbar">
+        <div class="studio-topbar-inner">
+          <div class="studio-brand">
+            <a href={withBase('/zh')} class="brand-mark" title="返回站点首页">2°</a>
+            <h1 class="studio-brand-title" style="margin: 0;">Editorial Studio</h1>
+            <button id="btn-engine-config" type="button" class="studio-engine-badge" title="查看或配置提交通道">
+              <span id="engine-status-dot" class="engine-dot"></span>
+              <span id="engine-status-label">正在检测引擎...</span>
+            </button>
+          </div>
+
+          <div class="studio-topbar-right">
+            <span id="studio-save-indicator" class="studio-save-state">自动暂存已开启</span>
+            <a href={withBase('/zh')} class="studio-icon-btn hide-on-mobile">返回花园 ↗</a>
+            <button id="studio-theme-btn" type="button" class="studio-icon-btn" aria-label="切换明暗主题">◐</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- 3-Pane Responsive Workspace -->
+      <main id="studio-workspace" class="studio-workspace" data-mobile-tab="write">
+        <!-- Left Pane: Content Library -->
+        <aside class="studio-pane library-pane" aria-label="内容文库">
+          <div class="pane-head">
+            <div class="pane-head-row">
+              <span class="pane-kicker">CONTENT ARCHIVE · 文库</span>
+            </div>
+            <div class="new-actions-grid">
+              <button id="btn-new-essay" type="button" class="studio-btn-new">+ 新建深度长文</button>
+              <button id="btn-new-signal" type="button" class="studio-btn-new">+ 速记思考切片</button>
+            </div>
+            <input id="studio-library-search" type="search" class="library-search" placeholder="检索已有长文或切片..." />
+            <div class="library-tabs">
+              <button type="button" class="lib-tab active" data-lib-filter="all">全部</button>
+              <button type="button" class="lib-tab" data-lib-filter="writing">深度长文</button>
+              <button type="button" class="lib-tab" data-lib-filter="notes">思考切片</button>
+            </div>
+          </div>
+          <div id="studio-library-list" class="library-list"></div>
+        </aside>
+
+        <!-- Center Pane: Manuscript Studio -->
+        <section class="studio-pane editor-pane" aria-label="稿件撰写与预览">
+          <div class="editor-mode-bar">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
+              <div class="segmented-group" role="group" aria-label="内容体裁">
+                <button type="button" class="seg-btn active" data-kind-btn="writing">深度长文</button>
+                <button type="button" class="seg-btn" data-kind-btn="notes">思考切片</button>
+              </div>
+              <div class="segmented-group" role="group" aria-label="语言模式">
+                <button type="button" class="seg-btn active" data-scope-btn="zh">中文单语</button>
+                <button type="button" class="seg-btn" data-scope-btn="en">EN Only</button>
+                <button type="button" class="seg-btn" data-scope-btn="bilingual">中英双语互链</button>
+              </div>
+              <div id="bilingual-edit-switcher" class="segmented-group" style="display: none;">
+                <button type="button" class="seg-btn active" data-edit-lang="zh">正在写 ZH</button>
+                <button type="button" class="seg-btn" data-edit-lang="en">正在写 EN</button>
+              </div>
+            </div>
+
+            <div class="segmented-group hide-on-mobile" role="group" aria-label="视图模式">
+              <button type="button" class="seg-btn" data-view-btn="write">专注撰写</button>
+              <button type="button" class="seg-btn active" data-view-btn="split">双栏预览</button>
+              <button type="button" class="seg-btn" data-view-btn="preview">成稿审阅</button>
+            </div>
+          </div>
+
+          <!-- Frontmatter Metadata -->
+          <div class="meta-grid">
+            <div class="studio-field field-col-12">
+              <label for="field-title">文章标题 (TITLE)</label>
+              <input id="field-title" type="text" class="studio-input studio-title-input" placeholder="输入直击问题本质的标题..." />
+            </div>
+
+            <div class="studio-field field-col-12">
+              <label id="field-desc-label" for="field-description">摘要论点 (DESCRIPTION)</label>
+              <input id="field-description" type="text" class="studio-input" placeholder="用一两句话概括核心命题或思考切片..." />
+            </div>
+
+            <div class="studio-field field-col-6">
+              <label for="field-slug">URL 路由标识 (SLUG)</label>
+              <div style="display: flex; gap: 6px;">
+                <input id="field-slug" type="text" class="studio-input" placeholder="e.g. agent-memory-and-agency" />
+                <button id="btn-auto-slug" type="button" class="studio-icon-btn" title="自动生成">生成</button>
+              </div>
+            </div>
+
+            <div class="studio-field field-col-3">
+              <label for="field-pillar">思考支柱 (PILLAR)</label>
+              <select id="field-pillar" class="studio-select">
+                <option value="ai-research">01 · AI 技术研究</option>
+                <option value="product">02 · 产品思考</option>
+                <option value="second-order">03 · 二阶人文思考</option>
+              </select>
+            </div>
+
+            <div class="studio-field field-col-3">
+              <label for="field-date">发布日期 (DATE)</label>
+              <input id="field-date" type="date" class="studio-input" />
+            </div>
+
+            <div class="studio-field field-col-4 writing-only-field">
+              <label for="field-status">生长阶段 (STATUS)</label>
+              <select id="field-status" class="studio-select">
+                <option value="evergreen">长青定稿 (Evergreen)</option>
+                <option value="budding">持续生长 (Budding)</option>
+                <option value="seedling">初探萌芽 (Seedling)</option>
+              </select>
+            </div>
+
+            <div class="studio-field field-col-8 writing-only-field">
+              <label for="field-tags">主题标签 (TAGS · 逗号分隔)</label>
+              <input id="field-tags" type="text" class="studio-input" placeholder="Reasoning, Product Craft, Second-Order Effects" />
+            </div>
+
+            <div class="studio-field field-col-8 writing-only-field">
+              <label for="field-cover">封面插画 (COVER SVG / IMAGE)</label>
+              <div class="cover-picker-row">
+                <input id="field-cover" type="text" class="studio-input" placeholder="/images/second-order-motif.svg" />
+                <select id="field-cover-preset" class="studio-select" style="max-width: 150px;" aria-label="选择预设插画">
+                  <option value="">预设插画...</option>
+                  {seedImages.map((img) => (
+                    <option value={img}>{img.replace('/images/', '')}</option>
+                  ))}
+                </select>
+                <button id="btn-upload-image" type="button" class="studio-icon-btn">+ 传图</button>
+                <input id="studio-file-upload" type="file" accept="image/*" style="display: none;" />
+              </div>
+            </div>
+
+            <div class="studio-field field-col-4 writing-only-field" style="justify-content: flex-end;">
+              <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; padding: 10px 4px; text-transform: none; font-family: var(--font-sans); font-size: 0.86rem; color: var(--ink-primary);">
+                <input id="field-featured" type="checkbox" style="accent-color: var(--accent-clay); width: 16px; height: 16px;" />
+                设为首页精选代表作
+              </label>
+            </div>
+          </div>
+
+          <!-- Formatting & MDX Component Toolbar -->
+          <div id="markdown-toolbar" class="markdown-toolbar">
+            <button type="button" class="md-tool-btn" data-md-insert="h2">H2 标题</button>
+            <button type="button" class="md-tool-btn" data-md-insert="bold">**加粗**</button>
+            <button type="button" class="md-tool-btn" data-md-insert="quote">&gt; 引言</button>
+            <button type="button" class="md-tool-btn" data-md-insert="code">``` 代码</button>
+            <button type="button" class="md-tool-btn" data-md-insert="table">⊞ 对比表</button>
+            <span class="toolbar-divider"></span>
+            <button type="button" class="md-tool-btn" data-md-insert="callout">+ Callout 批注框</button>
+            <button type="button" class="md-tool-btn" data-md-insert="explorer">+ 二阶推演器</button>
+          </div>
+
+          <!-- Split Editor & Live Editorial Preview -->
+          <div id="manuscript-stage" class="manuscript-stage split-view">
+            <div id="manuscript-write-wrap" class="manuscript-editor-wrap">
+              <textarea id="field-body" class="manuscript-textarea" spellcheck="false"></textarea>
+            </div>
+            <div id="manuscript-preview-wrap" class="manuscript-preview-wrap">
+              <div id="manuscript-preview-content"></div>
+            </div>
+          </div>
+
+          <footer class="editor-footer-stats">
+            <span id="stat-target-paths">src/content/writing/zh/...</span>
+            <span id="stat-reading-time">ZH · 预计 1 分钟阅读</span>
+          </footer>
+        </section>
+
+        <!-- Right Pane: Commit Strategy & Live Pipeline Tracker -->
+        <aside class="studio-pane pipeline-pane" aria-label="提交流水线与部署状态">
+          <div class="pipeline-section">
+            <span class="pane-kicker">01 · PUBLISH STRATEGY · 提交方式</span>
+            <div class="strategy-cards">
+              <label class="strategy-option selected" data-strategy-card="direct">
+                <input type="radio" name="publish-strategy" value="direct" checked />
+                <div>
+                  <div class="strategy-option-title">⚡ 直推 main 立即上线</div>
+                  <div class="strategy-option-desc">原子提交至 main 分支，自动触发 GitHub Pages 构建分发（约 25 秒全网上线）。</div>
+                </div>
+              </label>
+
+              <label class="strategy-option" data-strategy-card="pr">
+                <input type="radio" name="publish-strategy" value="pr" />
+                <div>
+                  <div class="strategy-option-title">🌿 创建分支并发起 PR 审阅</div>
+                  <div class="strategy-option-desc">推送至独立 draft/* 分支并创建 Pull Request，先跑 CI 构建检查，确认无误后一键合并上线。</div>
+                </div>
+              </label>
+            </div>
+
+            <div class="studio-field" style="margin-bottom: 12px;">
+              <label for="field-commit-msg">GIT COMMIT MESSAGE</label>
+              <input id="field-commit-msg" type="text" class="studio-input" placeholder="feat(writing): publish new essay" />
+            </div>
+
+            <button id="btn-publish-submit" type="button" class="publish-cta-btn">
+              ⚡ 提交并推送至 main 上线
+            </button>
+
+            <button id="btn-local-preflight" type="button" class="preflight-btn" style="display: none;">
+              运行本地 Astro 构建预检 (Dry Run)
+            </button>
+
+            <div id="studio-feedback" class="studio-feedback-box" role="status"></div>
+          </div>
+
+          <div class="pipeline-section">
+            <div class="pane-head-row">
+              <span class="pane-kicker">02 · LIVE PIPELINE · 部署进度</span>
+              <button id="btn-refresh-pipeline" type="button" class="studio-icon-btn" style="height: 26px; padding: 0 10px; font-size: 0.74rem;">刷新</button>
+            </div>
+
+            <div class="pipeline-stepper">
+              <div id="stage-commit" class="pipe-stage">
+                <div class="pipe-stage-left"><span class="pipe-dot"></span><span>代码入库 (Git Commit)</span></div>
+                <span class="pipe-stage-status">就绪</span>
+              </div>
+              <div id="stage-build" class="pipe-stage">
+                <div class="pipe-stage-left"><span class="pipe-dot"></span><span>静态构建 (Astro Build)</span></div>
+                <span class="pipe-stage-status">等待触发</span>
+              </div>
+              <div id="stage-deploy" class="pipe-stage">
+                <div class="pipe-stage-left"><span class="pipe-dot"></span><span>边缘分发 (Deploy Pages)</span></div>
+                <span class="pipe-stage-status">等待触发</span>
+              </div>
+              <div id="stage-live" class="pipe-stage">
+                <div class="pipe-stage-left"><span class="pipe-dot"></span><span>线上生效 (Live Ready)</span></div>
+                <span class="pipe-stage-status">等待触发</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="pipeline-section">
+            <span class="pane-kicker">03 · OPEN DRAFTS · 待合并 PR</span>
+            <div id="studio-open-prs"></div>
+          </div>
+
+          <div class="pipeline-section">
+            <span class="pane-kicker">04 · RECENT RUNS · 近期流水线记录</span>
+            <div id="studio-recent-runs"></div>
+          </div>
+        </aside>
+      </main>
+
+      <!-- Mobile Bottom Navigation -->
+      <nav class="mobile-studio-nav" aria-label="手机端切换栏">
+        <button type="button" class="mob-nav-btn" data-mob-tab="library">
+          <span>📚</span><span>文库</span>
+        </button>
+        <button type="button" class="mob-nav-btn active" data-mob-tab="write">
+          <span>✍️</span><span>撰写</span>
+        </button>
+        <button type="button" class="mob-nav-btn" data-mob-tab="preview">
+          <span>📖</span><span>预览</span>
+        </button>
+        <button type="button" class="mob-nav-btn" data-mob-tab="pipeline">
+          <span>🚀</span><span>发布流水线</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- GitHub Token Configuration Modal (for Online & Mobile Direct Mode) -->
+    <div id="studio-token-modal" class="studio-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="studio-modal">
+        <div class="pane-kicker" style="margin-bottom: 6px;">ENGINE SETTINGS · 跨端提交通道配置</div>
+        <h2 id="modal-title" style="font-family: var(--font-serif); font-size: 1.35rem; margin: 0 0 10px;">
+          本地全栈 / 在线与手机直连双模引擎
+        </h2>
+        <p style="font-size: 0.88rem; color: var(--ink-secondary); line-height: 1.65; margin: 0 0 14px;">
+          • <strong>本地开发模式（<code>npm run studio</code>）</strong>：自动通过本地 Astro/Git 服务读写文件并构建推送，<strong>无需填写任何 Token</strong>。<br />
+          • <strong>在线与手机端模式</strong>：在手机或任意电脑打开线上 <code>/studio</code> 时，粘贴一枚仅授权 <code>pzhang15/second-order-blog</code> 仓库的 GitHub Fine-Grained Token（权限勾选 <code>Contents: Read &amp; write</code> 与 <code>Pull requests: Read &amp; write</code>）。密钥仅保存在当前设备浏览器的 <code>localStorage</code> 中，绝不上传第三方。
+        </p>
+
+        <div class="studio-field" style="margin-bottom: 16px;">
+          <label for="studio-token-input">GITHUB PERSONAL ACCESS TOKEN (github_pat_...)</label>
+          <input id="studio-token-input" type="password" class="studio-input" placeholder="粘贴 Fine-Grained Token..." autocomplete="off" />
+        </div>
+
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;">
+          <a
+            href="https://github.com/settings/personal-access-tokens/new"
+            target="_blank"
+            rel="noreferrer"
+            style="font-size: 0.8rem; color: var(--accent-clay); text-decoration: underline; font-weight: 600;"
+          >
+            前往 GitHub 生成细粒度 Token ↗
+          </a>
+          <div style="display: flex; gap: 8px;">
+            <button id="btn-close-modal" type="button" class="studio-icon-btn">关闭</button>
+            <button id="btn-save-token" type="button" class="btn-primary" style="border: none; cursor: pointer; padding: 8px 18px; font-size: 0.85rem;">保存并连接</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script is:inline define:vars={{ studioSeed }}>
+      window.__STUDIO_SEED__ = studioSeed;
+      const studioThemeBtn = document.getElementById('studio-theme-btn');
+      if (studioThemeBtn) {
+        studioThemeBtn.addEventListener('click', () => {
+          const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+          if (isDark) document.documentElement.removeAttribute('data-theme');
+          else document.documentElement.setAttribute('data-theme', 'dark');
+          localStorage.setItem('pz-theme', isDark ? 'light' : 'dark');
+        });
+      }
+    </script>
+    <script src="../scripts/studio-client.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "2° Studio · 二阶札记写作台",
+  "short_name": "2° Studio",
+  "description": "Patrick Zhang 个人数字花园撰写、审阅与自动部署工作台",
+  "start_url": "./studio",
+  "display": "standalone",
+  "background_color": "#F9F6F0",
+  "theme_color": "#1F1B18",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
