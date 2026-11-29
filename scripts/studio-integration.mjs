@@ -119,7 +119,8 @@ function assertSafeRepoPath(relPath) {
     clean.includes('..') ||
     (!clean.startsWith('src/content/writing/') &&
       !clean.startsWith('src/content/notes/') &&
-      !clean.startsWith('public/images/'))
+      !clean.startsWith('public/images/') &&
+      clean !== 'src/data/profile.json')
   ) {
     throw new Error(`Disallowed target path: ${relPath}`);
   }
@@ -180,7 +181,11 @@ export default function studioLocalIntegration() {
                     .filter((f) => /\.(svg|png|jpg|jpeg|webp|gif)$/i.test(f))
                     .map((f) => `/images/${f}`)
                 : [];
-              return sendJson(res, 200, { ok: true, items, images });
+              const profilePath = path.join(rootDir, 'src/data/profile.json');
+              const profile = fs.existsSync(profilePath)
+                ? JSON.parse(fs.readFileSync(profilePath, 'utf8'))
+                : null;
+              return sendJson(res, 200, { ok: true, items, images, profile });
             }
 
             if (req.method === 'GET' && pathname === '/__studio/api/pipeline') {
@@ -441,6 +446,91 @@ export default function studioLocalIntegration() {
                   ok: false,
                   error: err instanceof Error ? err.message : String(err),
                 });
+              }
+            }
+
+            if (req.method === 'POST' && pathname === '/__studio/api/delete') {
+              const body = await readJsonBody(req);
+              const paths = (Array.isArray(body.paths) ? body.paths : []).map((p) => {
+                const clean = assertSafeRepoPath(p);
+                if (!clean.startsWith('src/content/writing/') && !clean.startsWith('src/content/notes/')) {
+                  throw new Error(`Only content files can be deleted: ${clean}`);
+                }
+                return clean;
+              });
+              if (paths.length === 0) {
+                return sendJson(res, 400, { ok: false, error: '未指定要删除的文件' });
+              }
+
+              const strategy = body.strategy === 'pr' ? 'pr' : 'direct';
+              const backups = new Map();
+              const restore = () => {
+                for (const [abs, prev] of backups.entries()) {
+                  fs.mkdirSync(path.dirname(abs), { recursive: true });
+                  fs.writeFileSync(abs, prev);
+                }
+              };
+
+              try {
+                await runCmd('git', ['fetch', 'origin', 'main'], rootDir).catch(() => {});
+                if (strategy === 'pr') {
+                  const branchName = `archive/remove-${Date.now().toString(36)}`;
+                  await runCmd('git', ['checkout', '-B', branchName, 'origin/main'], rootDir);
+                  for (const rel of paths) {
+                    const abs = path.join(rootDir, rel);
+                    if (fs.existsSync(abs)) {
+                      backups.set(abs, fs.readFileSync(abs));
+                      fs.unlinkSync(abs);
+                    }
+                  }
+                  await runCmd('npm', ['run', 'build'], rootDir);
+                  await runCmd('git', ['add', '-A', '--', ...paths], rootDir);
+                  const commitMsg = body.commitMessage || `chore(content): remove ${paths[0]}`;
+                  await runCmd('git', ['commit', '-m', commitMsg], rootDir);
+                  const { stdout: sha } = await runCmd('git', ['rev-parse', '--short', 'HEAD'], rootDir);
+                  await runCmd('git', ['push', '-u', 'origin', branchName, '--force-with-lease'], rootDir);
+                  const { stdout: prUrl } = await runCmd(
+                    'gh',
+                    [
+                      'pr',
+                      'create',
+                      '-R',
+                      REPO_SLUG,
+                      '--base',
+                      'main',
+                      '--head',
+                      branchName,
+                      '--title',
+                      commitMsg,
+                      '--body',
+                      `Archived via **2° Editorial Studio**.\n\nRemoved:\n${paths.map((p) => `- \`${p}\``).join('\n')}`,
+                    ],
+                    rootDir
+                  );
+                  await runCmd('git', ['checkout', 'main'], rootDir).catch(() => {});
+                  return sendJson(res, 200, { ok: true, strategy: 'pr', commitSha: sha, prUrl: prUrl.trim(), paths });
+                } else {
+                  await runCmd('git', ['checkout', 'main'], rootDir);
+                  await runCmd('git', ['pull', '--rebase', 'origin', 'main'], rootDir).catch(() => {});
+                  for (const rel of paths) {
+                    const abs = path.join(rootDir, rel);
+                    if (fs.existsSync(abs)) {
+                      backups.set(abs, fs.readFileSync(abs));
+                      fs.unlinkSync(abs);
+                    }
+                  }
+                  await runCmd('npm', ['run', 'build'], rootDir);
+                  await runCmd('git', ['add', '-A', '--', ...paths], rootDir);
+                  const commitMsg = body.commitMessage || `chore(content): remove ${paths[0]}`;
+                  await runCmd('git', ['commit', '-m', commitMsg], rootDir);
+                  const { stdout: sha } = await runCmd('git', ['rev-parse', '--short', 'HEAD'], rootDir);
+                  await runCmd('git', ['push', 'origin', 'main'], rootDir);
+                  return sendJson(res, 200, { ok: true, strategy: 'direct', commitSha: sha, paths });
+                }
+              } catch (err) {
+                if (backups.size > 0) restore();
+                await runCmd('git', ['checkout', 'main'], rootDir).catch(() => {});
+                return sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : String(err) });
               }
             }
 

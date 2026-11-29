@@ -1,11 +1,31 @@
 // 2° Editorial Studio — Dual-Engine Client (Local Full-Stack API + GitHub Cloud REST/Git Data API)
 
 type ContentKind = 'writing' | 'notes';
+type StudioMode = 'writing' | 'notes' | 'profile';
 type Lang = 'zh' | 'en';
 type LangScope = 'zh' | 'en' | 'bilingual';
 type Pillar = 'ai-research' | 'product' | 'second-order';
 type PostStatus = 'seedling' | 'budding' | 'evergreen';
 type PublishStrategy = 'direct' | 'pr';
+
+interface ProfileNowItem {
+  label: string;
+  detail: string;
+}
+
+interface ProfileProjectItem {
+  title: string;
+  period: string;
+  summary: string;
+  tags: string[];
+  href: string;
+}
+
+interface ProfileData {
+  nowUpdated: string;
+  nowItems: { zh: ProfileNowItem[]; en: ProfileNowItem[] };
+  projects: { zh: ProfileProjectItem[]; en: ProfileProjectItem[] };
+}
 
 interface ContentEntry {
   id: string;
@@ -62,11 +82,13 @@ declare global {
       liveSiteUrl: string;
       items: ContentEntry[];
       images: string[];
+      profile?: ProfileData;
     };
   }
 }
 
 const STORAGE_DRAFT_KEY = 'pz_studio_draft_v1';
+const STORAGE_PROFILE_KEY = 'pz_studio_profile_v1';
 const STORAGE_TOKEN_KEY = 'pz_studio_gh_token';
 
 const seed = window.__STUDIO_SEED__ || {
@@ -75,6 +97,7 @@ const seed = window.__STUDIO_SEED__ || {
   liveSiteUrl: 'https://pzhang15.github.io/second-order-blog',
   items: [],
   images: [],
+  profile: { nowUpdated: todayStr().slice(0, 7), nowItems: { zh: [], en: [] }, projects: { zh: [], en: [] } },
 };
 
 const BASE_PATH = (seed.basePath || '').replace(/\/$/, '');
@@ -135,11 +158,33 @@ let availableImages: string[] = [...(seed.images || [])];
 let stagedAssets: StagedAsset[] = [];
 let libFilter: 'all' | 'writing' | 'notes' = 'all';
 let selectedLibraryGroupKey = '';
+let selectedExistingPaths: string[] = [];
+let studioMode: StudioMode = 'writing';
+let profileLang: Lang = 'zh';
 let editorViewMode: 'write' | 'split' | 'preview' = window.innerWidth > 1180 ? 'split' : 'write';
 let publishStrategy: PublishStrategy = 'direct';
 let pollTimer: number | null = null;
 let lastCommitSha = '';
 let lastPublishedUrl = '';
+
+let profileData: ProfileData = (() => {
+  try {
+    const raw = localStorage.getItem(STORAGE_PROFILE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.nowItems && parsed.projects) return parsed as ProfileData;
+    }
+  } catch {}
+  return JSON.parse(
+    JSON.stringify(
+      seed.profile || {
+        nowUpdated: todayStr().slice(0, 7),
+        nowItems: { zh: [], en: [] },
+        projects: { zh: [], en: [] },
+      }
+    )
+  );
+})();
 
 let draft: StudioDraft = (() => {
   try {
@@ -584,10 +629,93 @@ async function publishViaGitHubApi(payload: {
   }
 }
 
+async function deleteViaGitHubApi(payload: {
+  paths: string[];
+  strategy: PublishStrategy;
+  commitMessage: string;
+}) {
+  if (!ghToken) {
+    openTokenModal();
+    throw new Error('请先绑定 GitHub Token');
+  }
+  const mainRef = await ghApiFetch(`/repos/${REPO}/git/ref/heads/main`);
+  const baseCommitSha: string = mainRef.object.sha;
+  const baseCommit = await ghApiFetch(`/repos/${REPO}/git/commits/${baseCommitSha}`);
+  const baseTreeSha: string = baseCommit.tree.sha;
+
+  const treeEntries = payload.paths.map((p) => ({
+    path: p,
+    mode: '100644',
+    type: 'blob',
+    sha: null,
+  }));
+
+  const newTree = await ghApiFetch(`/repos/${REPO}/git/trees`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ base_tree: baseTreeSha, tree: treeEntries }),
+  });
+
+  const newCommit = await ghApiFetch(`/repos/${REPO}/git/commits`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: payload.commitMessage,
+      tree: newTree.sha,
+      parents: [baseCommitSha],
+    }),
+  });
+
+  if (payload.strategy === 'direct') {
+    await ghApiFetch(`/repos/${REPO}/git/refs/heads/main`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sha: newCommit.sha, force: false }),
+    });
+    return { ok: true, strategy: 'direct' as const, commitSha: String(newCommit.sha).slice(0, 7) };
+  }
+
+  const branch = `archive/remove-${Date.now().toString(36)}`;
+  await ghApiFetch(`/repos/${REPO}/git/refs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: newCommit.sha }),
+  });
+  const pr = await ghApiFetch(`/repos/${REPO}/pulls`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: payload.commitMessage,
+      body: `Archived via **2° Editorial Studio**.\n\nRemoved:\n${payload.paths.map((p) => `- \`${p}\``).join('\n')}`,
+      head: branch,
+      base: 'main',
+    }),
+  });
+  return {
+    ok: true,
+    strategy: 'pr' as const,
+    commitSha: String(newCommit.sha).slice(0, 7),
+    prUrl: pr.html_url as string,
+  };
+}
+
 async function refreshRemoteLibraryFromGitHub() {
   try {
     const treeData = await ghApiFetch(`/repos/${REPO}/git/trees/main?recursive=1`);
-    const contentNodes = (treeData.tree || []).filter(
+    const tree = treeData.tree || [];
+    const profileNode = tree.find((n: any) => n.type === 'blob' && n.path === 'src/data/profile.json');
+    if (profileNode) {
+      try {
+        const pBlob = await ghApiFetch(`/repos/${REPO}/git/blobs/${profileNode.sha}`);
+        const parsedProfile = JSON.parse(base64ToUtf8(pBlob.content || '{}'));
+        if (parsedProfile && parsedProfile.nowItems && parsedProfile.projects) {
+          profileData = parsedProfile;
+          if (studioMode === 'profile') renderProfileEditor();
+        }
+      } catch {}
+    }
+
+    const contentNodes = tree.filter(
       (n: any) =>
         n.type === 'blob' &&
         /^src\/content\/(writing|notes)\/(zh|en)\/[^/]+\.(md|mdx)$/.test(n.path)
@@ -771,15 +899,231 @@ function loadGroupIntoDraft(kind: ContentKind, langs: Map<Lang, ContentEntry>) {
         }
       : { title: '', description: '', tagsText: primary.tags.join(', '), body: '' },
   };
+  studioMode = kind;
+  selectedExistingPaths = Array.from(langs.values()).map((e) => e.path);
+  el<HTMLInputElement>('field-commit-msg').dataset.userEdited = '';
   syncFormFromDraft();
   saveDraftToStorage();
 }
 
+function saveProfileToStorage() {
+  try {
+    localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profileData));
+    const saveEl = el('studio-save-indicator');
+    if (saveEl) {
+      const t = new Date().toTimeString().slice(0, 8);
+      saveEl.textContent = `名片草稿已暂存 ${t}`;
+    }
+  } catch {}
+}
+
+function renderProfileEditor() {
+  const updInput = el<HTMLInputElement>('profile-now-updated');
+  if (updInput) updInput.value = profileData.nowUpdated || todayStr().slice(0, 7);
+
+  document.querySelectorAll<HTMLButtonElement>('[data-profile-lang]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.profileLang === profileLang);
+  });
+
+  const nowContainer = el('profile-now-list');
+  if (nowContainer) {
+    const list = profileData.nowItems[profileLang] || [];
+    nowContainer.innerHTML = list
+      .map(
+        (item, idx) => `
+      <div class="profile-edit-card">
+        <div class="profile-edit-card-head">
+          <span>NOW #0${idx + 1} (${profileLang.toUpperCase()})</span>
+          <button type="button" class="danger-text-btn" data-remove-now="${idx}">移除</button>
+        </div>
+        <input type="text" class="studio-input" data-now-label="${idx}" value="${escapeHtml(item.label)}" placeholder="主题标题（例如：正在深潜的研究课题）" />
+        <textarea class="studio-textarea-sm" rows="2" data-now-detail="${idx}" placeholder="具体近况描述...">${escapeHtml(item.detail)}</textarea>
+      </div>
+    `
+      )
+      .join('');
+
+    nowContainer.querySelectorAll<HTMLInputElement>('[data-now-label]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const i = Number(inp.dataset.nowLabel);
+        profileData.nowItems[profileLang][i].label = inp.value;
+        saveProfileToStorage();
+      });
+    });
+    nowContainer.querySelectorAll<HTMLTextAreaElement>('[data-now-detail]').forEach((ta) => {
+      ta.addEventListener('input', () => {
+        const i = Number(ta.dataset.nowDetail);
+        profileData.nowItems[profileLang][i].detail = ta.value;
+        saveProfileToStorage();
+      });
+    });
+    nowContainer.querySelectorAll<HTMLButtonElement>('[data-remove-now]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.removeNow);
+        profileData.nowItems[profileLang].splice(i, 1);
+        saveProfileToStorage();
+        renderProfileEditor();
+      });
+    });
+  }
+
+  const projContainer = el('profile-projects-list');
+  if (projContainer) {
+    const list = profileData.projects[profileLang] || [];
+    projContainer.innerHTML = list
+      .map(
+        (proj, idx) => `
+      <div class="profile-edit-card">
+        <div class="profile-edit-card-head">
+          <span>PROJECT #0${idx + 1} (${profileLang.toUpperCase()})</span>
+          <button type="button" class="danger-text-btn" data-remove-proj="${idx}">移除</button>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+          <input type="text" class="studio-input" data-proj-title="${idx}" value="${escapeHtml(proj.title)}" placeholder="项目名称" />
+          <input type="text" class="studio-input" data-proj-period="${idx}" value="${escapeHtml(proj.period)}" placeholder="2026 · Category" />
+        </div>
+        <textarea class="studio-textarea-sm" rows="2" data-proj-summary="${idx}" placeholder="一句话介绍该项目...">${escapeHtml(proj.summary)}</textarea>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+          <input type="text" class="studio-input" data-proj-tags="${idx}" value="${escapeHtml((proj.tags || []).join(', '))}" placeholder="Tags（逗号分隔）" />
+          <input type="url" class="studio-input" data-proj-href="${idx}" value="${escapeHtml(proj.href)}" placeholder="https://github.com/..." />
+        </div>
+      </div>
+    `
+      )
+      .join('');
+
+    projContainer.querySelectorAll<HTMLInputElement>('[data-proj-title]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        profileData.projects[profileLang][Number(inp.dataset.projTitle)].title = inp.value;
+        saveProfileToStorage();
+      });
+    });
+    projContainer.querySelectorAll<HTMLInputElement>('[data-proj-period]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        profileData.projects[profileLang][Number(inp.dataset.projPeriod)].period = inp.value;
+        saveProfileToStorage();
+      });
+    });
+    projContainer.querySelectorAll<HTMLTextAreaElement>('[data-proj-summary]').forEach((ta) => {
+      ta.addEventListener('input', () => {
+        profileData.projects[profileLang][Number(ta.dataset.projSummary)].summary = ta.value;
+        saveProfileToStorage();
+      });
+    });
+    projContainer.querySelectorAll<HTMLInputElement>('[data-proj-tags]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        profileData.projects[profileLang][Number(inp.dataset.projTags)].tags = inp.value
+          .split(/[,，]/)
+          .map((t) => t.trim())
+          .filter(Boolean);
+        saveProfileToStorage();
+      });
+    });
+    projContainer.querySelectorAll<HTMLInputElement>('[data-proj-href]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        profileData.projects[profileLang][Number(inp.dataset.projHref)].href = inp.value;
+        saveProfileToStorage();
+      });
+    });
+    projContainer.querySelectorAll<HTMLButtonElement>('[data-remove-proj]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        profileData.projects[profileLang].splice(Number(btn.dataset.removeProj), 1);
+        saveProfileToStorage();
+        renderProfileEditor();
+      });
+    });
+  }
+}
+
+function getCurrentPendingFiles(): { path: string; content: string }[] {
+  if (studioMode === 'profile') {
+    return [
+      {
+        path: 'src/data/profile.json',
+        content: JSON.stringify(profileData, null, 2) + '\n',
+      },
+    ];
+  }
+  const langs: Lang[] =
+    draft.langScope === 'bilingual' ? ['zh', 'en'] : [draft.langScope];
+  return langs.map((l) => buildMarkdownFile(draft, l));
+}
+
+function openSourcePreviewModal() {
+  const modal = el('studio-source-modal');
+  const listEl = el('studio-source-list');
+  if (!modal || !listEl) return;
+  const files = getCurrentPendingFiles();
+  listEl.innerHTML = files
+    .map(
+      (f, idx) => `
+    <div class="source-preview-block">
+      <div class="source-preview-head">
+        <span>${escapeHtml(f.path)}</span>
+        <button type="button" class="studio-icon-btn" style="height: 24px; padding: 0 10px; font-size: 0.72rem;" data-download-src="${idx}">下载备份</button>
+      </div>
+      <pre class="source-preview-code">${escapeHtml(f.content)}</pre>
+    </div>
+  `
+    )
+    .join('');
+
+  listEl.querySelectorAll<HTMLButtonElement>('[data-download-src]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const f = files[Number(btn.dataset.downloadSrc)];
+      if (!f) return;
+      const blob = new Blob([f.content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = f.path.split('/').pop() || 'draft.mdx';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  });
+
+  modal.classList.add('open');
+}
+
 function syncFormFromDraft() {
+  const isProfile = studioMode === 'profile';
+
   // Kind buttons
   document.querySelectorAll<HTMLButtonElement>('[data-kind-btn]').forEach((b) => {
-    b.classList.toggle('active', b.dataset.kindBtn === draft.kind);
+    b.classList.toggle('active', b.dataset.kindBtn === studioMode);
   });
+
+  // Toggle profile panel vs manuscript editor
+  const metaGrid = el('manuscript-meta-grid');
+  const toolbarEl = el('markdown-toolbar');
+  const stage = el('manuscript-stage');
+  const profilePanel = el('profile-editor-panel');
+  const langScopeGroup = el('lang-scope-group');
+  const viewGroup = el('editor-view-group');
+  const deleteBtn = el('btn-delete-current');
+
+  if (deleteBtn) {
+    deleteBtn.style.display = !isProfile && selectedExistingPaths.length > 0 ? 'block' : 'none';
+  }
+
+  if (isProfile) {
+    if (metaGrid) metaGrid.style.display = 'none';
+    if (toolbarEl) toolbarEl.style.display = 'none';
+    if (stage) stage.style.display = 'none';
+    if (langScopeGroup) langScopeGroup.style.display = 'none';
+    if (viewGroup) viewGroup.style.display = 'none';
+    if (el('bilingual-edit-switcher')) el('bilingual-edit-switcher').style.display = 'none';
+    if (profilePanel) profilePanel.style.display = 'flex';
+    renderProfileEditor();
+    updatePreviewAndStats();
+    return;
+  }
+
+  if (profilePanel) profilePanel.style.display = 'none';
+  if (metaGrid) metaGrid.style.display = 'grid';
+  if (stage) stage.style.display = 'grid';
+  if (langScopeGroup) langScopeGroup.style.display = 'inline-flex';
+  if (viewGroup) viewGroup.style.display = '';
 
   // Lang scope buttons
   document.querySelectorAll<HTMLButtonElement>('[data-scope-btn]').forEach((b) => {
@@ -803,7 +1147,6 @@ function syncFormFromDraft() {
     b.classList.toggle('active', b.dataset.viewBtn === editorViewMode);
   });
 
-  const stage = el('manuscript-stage');
   const writeWrap = el('manuscript-write-wrap');
   const previewWrap = el('manuscript-preview-wrap');
   if (stage && writeWrap && previewWrap) {
@@ -836,8 +1179,6 @@ function syncFormFromDraft() {
   el<HTMLInputElement>('field-featured').checked = draft.featured;
   el<HTMLTextAreaElement>('field-body').value = loc.body;
 
-  // Hide long body editor for short notes unless user wants extra notes
-  const toolbarEl = el('markdown-toolbar');
   if (toolbarEl) toolbarEl.style.display = isWriting ? 'flex' : 'none';
   el<HTMLTextAreaElement>('field-body').placeholder = isWriting
     ? draft.activeLang === 'zh'
@@ -851,30 +1192,38 @@ function syncFormFromDraft() {
 }
 
 function updatePreviewAndStats() {
+  const pathStat = el('stat-target-paths');
+  const wordStat = el('stat-reading-time');
+  const commitInput = el<HTMLInputElement>('field-commit-msg');
+
+  if (studioMode === 'profile') {
+    if (pathStat) pathStat.textContent = 'src/data/profile.json';
+    if (wordStat) {
+      wordStat.textContent = `ZH: ${profileData.nowItems.zh.length} 近况 / ${profileData.projects.zh.length} 项目 · EN: ${profileData.nowItems.en.length} / ${profileData.projects.en.length}`;
+    }
+    if (commitInput && !commitInput.dataset.userEdited) {
+      commitInput.value = `chore(profile): update /now (${profileData.nowUpdated || todayStr().slice(0, 7)}) and projects`;
+    }
+    return;
+  }
+
   const previewEl = el('manuscript-preview-content');
   if (previewEl) {
     previewEl.innerHTML = renderMarkdownPreview(draft);
   }
 
-  const langsToBuild: Lang[] =
-    draft.langScope === 'bilingual' ? ['zh', 'en'] : [draft.langScope];
-  const targetPaths = langsToBuild.map((l) => buildMarkdownFile(draft, l).path);
-
-  const pathStat = el('stat-target-paths');
-  if (pathStat) pathStat.textContent = targetPaths.join(' + ');
+  const files = getCurrentPendingFiles();
+  if (pathStat) pathStat.textContent = files.map((f) => f.path).join(' + ');
 
   const loc = draft[draft.activeLang];
   const mins = estimateReadingMinutes(loc.body || loc.description);
-  const wordStat = el('stat-reading-time');
   if (wordStat) {
     wordStat.textContent = `${draft.activeLang.toUpperCase()} · 预计 ${mins} 分钟阅读 · ${(loc.body || loc.description).length} 字符`;
   }
 
-  // Update default commit message placeholder
   const slugPreview =
     draft.slug.trim() ||
     slugifyTitle(draft.en.title || draft.zh.title, draft.kind === 'writing' ? 'essay' : 'signal');
-  const commitInput = el<HTMLInputElement>('field-commit-msg');
   if (commitInput && !commitInput.dataset.userEdited) {
     commitInput.value = `feat(${draft.kind}): publish ${slugPreview}`;
   }
@@ -886,26 +1235,6 @@ function setMobileTab(tab: 'library' | 'write' | 'preview' | 'pipeline') {
   document.querySelectorAll<HTMLButtonElement>('[data-mob-tab]').forEach((b) => {
     b.classList.toggle('active', b.dataset.mobTab === tab);
   });
-  if (tab === 'preview' && window.innerWidth <= 1120) {
-    const writeWrap = el('manuscript-write-wrap');
-    const previewWrap = el('manuscript-preview-wrap');
-    const wsEl = el('studio-workspace');
-    if (wsEl) wsEl.setAttribute('data-mobile-tab', 'write');
-    if (writeWrap && previewWrap) {
-      writeWrap.style.display = 'none';
-      previewWrap.style.display = 'block';
-    }
-    document.querySelectorAll<HTMLButtonElement>('[data-mob-tab]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.mobTab === 'preview');
-    });
-  } else if (tab === 'write' && window.innerWidth <= 1120) {
-    const writeWrap = el('manuscript-write-wrap');
-    const previewWrap = el('manuscript-preview-wrap');
-    if (writeWrap && previewWrap) {
-      writeWrap.style.display = 'flex';
-      previewWrap.style.display = editorViewMode === 'preview' ? 'block' : 'none';
-    }
-  }
 }
 
 function insertAtCursor(snippet: string) {
@@ -1138,48 +1467,73 @@ function closeTokenModal() {
   if (modal) modal.classList.remove('open');
 }
 
-// Publish Handler
+// Publish Handler (supports writing, notes, and profile.json)
 async function handlePublish() {
   const btn = el<HTMLButtonElement>('btn-publish-submit');
-  const langs: Lang[] =
-    draft.langScope === 'bilingual' ? ['zh', 'en'] : [draft.langScope];
-
-  for (const l of langs) {
-    if (!draft[l].title.trim()) {
-      showFeedback('err', `请填写 ${l.toUpperCase()} 标题后再提交`);
-      draft.activeLang = l;
-      syncFormFromDraft();
-      return;
-    }
-    if (draft.kind === 'notes' && !draft[l].description.trim() && !draft[l].body.trim()) {
-      showFeedback('err', `请填写 ${l.toUpperCase()} 思考切片内容`);
-      draft.activeLang = l;
-      syncFormFromDraft();
-      return;
-    }
-  }
-
-  const slug =
-    draft.slug.trim() ||
-    slugifyTitle(draft.en.title || draft.zh.title, draft.kind === 'writing' ? 'essay' : 'signal');
-  draft.slug = slug;
-  if (!draft.translationKey.trim()) draft.translationKey = slug;
-  syncFormFromDraft();
-
-  const files = langs.map((l) => buildMarkdownFile(draft, l));
-  const commitMsg =
-    el<HTMLInputElement>('field-commit-msg').value.trim() ||
-    `feat(${draft.kind}): publish ${slug}`;
   const shortStamp = new Date().toISOString().slice(5, 16).replace(/[:T]/g, '-');
-  const branchName = `draft/${slug}-${shortStamp}`;
-  const primaryTitle = draft.zh.title || draft.en.title || slug;
-  const prBody = [
-    `## 📝 Editorial Draft from 2° Studio`,
-    '',
-    `- **Type**: \`${draft.kind}\` (\`${draft.langScope}\`)`,
-    `- **Pillar**: \`${draft.pillar}\``,
-    `- **Files**: ${files.map((f) => `\`${f.path}\``).join(', ')}`,
-  ].join('\n');
+
+  let files: { path: string; content: string }[] = [];
+  let commitMsg = '';
+  let branchName = '';
+  let primaryTitle = '';
+  let prBody = '';
+  let targetRoute = `${seed.liveSiteUrl}/zh`;
+
+  if (studioMode === 'profile') {
+    files = getCurrentPendingFiles();
+    commitMsg =
+      el<HTMLInputElement>('field-commit-msg').value.trim() ||
+      `chore(profile): update /now (${profileData.nowUpdated || todayStr().slice(0, 7)}) and projects`;
+    branchName = `draft/profile-${shortStamp}`;
+    primaryTitle = `Update /now & Projects (${profileData.nowUpdated || todayStr().slice(0, 7)})`;
+    prBody = `## 🪪 Profile & /now Update from 2° Studio\n\n- **File**: \`src/data/profile.json\``;
+    targetRoute = `${seed.liveSiteUrl}/zh/about`;
+  } else {
+    const langs: Lang[] =
+      draft.langScope === 'bilingual' ? ['zh', 'en'] : [draft.langScope];
+
+    for (const l of langs) {
+      if (!draft[l].title.trim()) {
+        showFeedback('err', `请填写 ${l.toUpperCase()} 标题后再提交`);
+        draft.activeLang = l;
+        syncFormFromDraft();
+        return;
+      }
+      if (draft.kind === 'notes' && !draft[l].description.trim() && !draft[l].body.trim()) {
+        showFeedback('err', `请填写 ${l.toUpperCase()} 思考切片内容`);
+        draft.activeLang = l;
+        syncFormFromDraft();
+        return;
+      }
+    }
+
+    const slug =
+      draft.slug.trim() ||
+      slugifyTitle(draft.en.title || draft.zh.title, draft.kind === 'writing' ? 'essay' : 'signal');
+    draft.slug = slug;
+    if (!draft.translationKey.trim()) draft.translationKey = slug;
+    syncFormFromDraft();
+
+    files = getCurrentPendingFiles();
+    commitMsg =
+      el<HTMLInputElement>('field-commit-msg').value.trim() ||
+      `feat(${draft.kind}): publish ${slug}`;
+    branchName = `draft/${slug}-${shortStamp}`;
+    primaryTitle = draft.zh.title || draft.en.title || slug;
+    prBody = [
+      `## 📝 Editorial Draft from 2° Studio`,
+      '',
+      `- **Type**: \`${draft.kind}\` (\`${draft.langScope}\`)`,
+      `- **Pillar**: \`${draft.pillar}\``,
+      `- **Files**: ${files.map((f) => `\`${f.path}\``).join(', ')}`,
+    ].join('\n');
+
+    const viewLang = langs[0];
+    targetRoute =
+      draft.kind === 'writing'
+        ? `${seed.liveSiteUrl}/${viewLang}/writing/${slug}`
+        : `${seed.liveSiteUrl}/${viewLang}/notes`;
+  }
 
   btn.disabled = true;
   const prevText = btn.textContent || '';
@@ -1202,7 +1556,7 @@ async function handlePublish() {
           prBody,
           branchName,
           files,
-          assets: stagedAssets.map((a) => ({ path: a.path, base64: a.base64 })),
+          assets: studioMode === 'profile' ? [] : stagedAssets.map((a) => ({ path: a.path, base64: a.base64 })),
         }),
       });
       result = await res.json();
@@ -1215,17 +1569,12 @@ async function handlePublish() {
         prBody,
         branchName,
         files,
-        assets: stagedAssets,
+        assets: studioMode === 'profile' ? [] : stagedAssets,
       });
     }
 
     stagedAssets = [];
     lastCommitSha = result.commitSha || '';
-    const viewLang = langs[0];
-    const targetRoute =
-      draft.kind === 'writing'
-        ? `${seed.liveSiteUrl}/${viewLang}/writing/${slug}`
-        : `${seed.liveSiteUrl}/${viewLang}/notes`;
 
     if (result.unchanged) {
       showFeedback('info', result.message || '内容无变化');
@@ -1253,6 +1602,7 @@ async function handlePublish() {
         .then((d) => {
           if (d.ok) {
             libraryItems = d.items;
+            if (d.profile) profileData = d.profile;
             renderLibraryList();
           }
         })
@@ -1265,6 +1615,70 @@ async function handlePublish() {
   } finally {
     btn.disabled = false;
     btn.textContent = prevText;
+  }
+}
+
+async function handleDeleteCurrent() {
+  if (selectedExistingPaths.length === 0) return;
+  const confirmText = `确定要归档删除以下 ${selectedExistingPaths.length} 个文件吗？\n\n${selectedExistingPaths.join('\n')}\n\n（当前提交策略：${publishStrategy === 'direct' ? '直推 main' : '发起 PR 审阅'}）`;
+  if (!window.confirm(confirmText)) return;
+
+  const btn = el<HTMLButtonElement>('btn-delete-current');
+  if (btn) btn.disabled = true;
+  showFeedback('info', '正在执行安全归档删除并校验构建…');
+
+  try {
+    const commitMsg = `chore(content): archive ${selectedExistingPaths[0]}`;
+    let result: any;
+    if (engineMode === 'local') {
+      const res = await fetch(`${localApiPrefix}/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          paths: selectedExistingPaths,
+          strategy: publishStrategy,
+          commitMessage: commitMsg,
+        }),
+      });
+      result = await res.json();
+      if (!result.ok) throw new Error(result.error || '删除失败');
+    } else {
+      result = await deleteViaGitHubApi({
+        paths: selectedExistingPaths,
+        strategy: publishStrategy,
+        commitMessage: commitMsg,
+      });
+    }
+
+    selectedExistingPaths = [];
+    selectedLibraryGroupKey = '';
+    draft = createFreshDraft('writing', 'zh');
+    syncFormFromDraft();
+
+    if (publishStrategy === 'pr') {
+      showFeedback('ok', `🌿 已创建归档删除 PR：<a href="${result.prUrl}" target="_blank" rel="noreferrer" style="text-decoration:underline;font-weight:700;">查看 PR ↗</a>`);
+    } else {
+      showFeedback('ok', `✓ 已从 main 归档删除（${result.commitSha}），正在触发重新构建…`);
+    }
+    startFastPolling();
+
+    if (engineMode === 'local') {
+      fetch(`${localApiPrefix}/library`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.ok) {
+            libraryItems = d.items;
+            renderLibraryList();
+          }
+        })
+        .catch(() => {});
+    } else {
+      refreshRemoteLibraryFromGitHub();
+    }
+  } catch (err: any) {
+    showFeedback('err', `删除失败：${escapeHtml(err.message || String(err))}`);
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -1297,6 +1711,7 @@ async function initStudio() {
       if (libData.ok) {
         libraryItems = libData.items || libraryItems;
         availableImages = libData.images || availableImages;
+        if (libData.profile) profileData = libData.profile;
       }
     } catch {}
   } else if (ghToken) {
@@ -1340,6 +1755,8 @@ async function initStudio() {
 
   el('btn-new-essay')?.addEventListener('click', () => {
     selectedLibraryGroupKey = '';
+    selectedExistingPaths = [];
+    studioMode = 'writing';
     draft = createFreshDraft('writing', 'bilingual');
     el<HTMLInputElement>('field-commit-msg').dataset.userEdited = '';
     syncFormFromDraft();
@@ -1350,6 +1767,8 @@ async function initStudio() {
 
   el('btn-new-signal')?.addEventListener('click', () => {
     selectedLibraryGroupKey = '';
+    selectedExistingPaths = [];
+    studioMode = 'notes';
     draft = createFreshDraft('notes', 'zh');
     el<HTMLInputElement>('field-commit-msg').dataset.userEdited = '';
     syncFormFromDraft();
@@ -1369,12 +1788,17 @@ async function initStudio() {
     });
   });
 
-  // Kind, Language Scope, View Mode
+  // Kind (writing / notes / profile), Language Scope, View Mode
   document.querySelectorAll<HTMLButtonElement>('[data-kind-btn]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      draft.kind = (btn.dataset.kindBtn as ContentKind) || 'writing';
+      const next = (btn.dataset.kindBtn as StudioMode) || 'writing';
+      studioMode = next;
+      if (next === 'writing' || next === 'notes') {
+        draft.kind = next;
+        saveDraftToStorage();
+      }
+      el<HTMLInputElement>('field-commit-msg').dataset.userEdited = '';
       syncFormFromDraft();
-      saveDraftToStorage();
     });
   });
 
@@ -1559,9 +1983,7 @@ async function initStudio() {
   // Local Pre-flight Astro Build Check
   el('btn-local-preflight')?.addEventListener('click', async () => {
     const btn = el<HTMLButtonElement>('btn-local-preflight');
-    const langs: Lang[] =
-      draft.langScope === 'bilingual' ? ['zh', 'en'] : [draft.langScope];
-    const files = langs.map((l) => buildMarkdownFile(draft, l));
+    const files = getCurrentPendingFiles();
     btn.disabled = true;
     btn.textContent = '正在执行 Astro 构建预检...';
     try {
@@ -1572,7 +1994,7 @@ async function initStudio() {
       });
       const d = await res.json();
       if (!d.ok) throw new Error(d.error || '构建预检未通过');
-      showFeedback('ok', '✓ Astro 全站静态构建预检通过，Frontmatter 与 MDX 语法完全合法！');
+      showFeedback('ok', '✓ Astro 全站静态构建预检通过，Frontmatter / JSON / MDX 语法完全合法！');
     } catch (err: any) {
       showFeedback('err', `预检未通过：${escapeHtml(err.message)}`);
     } finally {
@@ -1580,6 +2002,47 @@ async function initStudio() {
       btn.textContent = '运行本地 Astro 构建预检 (Dry Run)';
     }
   });
+
+  // Profile (/now & Projects) Controls
+  document.querySelectorAll<HTMLButtonElement>('[data-profile-lang]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      profileLang = (btn.dataset.profileLang as Lang) || 'zh';
+      renderProfileEditor();
+    });
+  });
+
+  el<HTMLInputElement>('profile-now-updated')?.addEventListener('input', (e) => {
+    profileData.nowUpdated = (e.target as HTMLInputElement).value.trim();
+    saveProfileToStorage();
+    updatePreviewAndStats();
+  });
+
+  el('btn-add-now-item')?.addEventListener('click', () => {
+    profileData.nowItems[profileLang].push({ label: '', detail: '' });
+    saveProfileToStorage();
+    renderProfileEditor();
+    updatePreviewAndStats();
+  });
+
+  el('btn-add-project-item')?.addEventListener('click', () => {
+    profileData.projects[profileLang].push({
+      title: '',
+      period: `${new Date().getFullYear()} · Project`,
+      summary: '',
+      tags: ['AI'],
+      href: 'https://github.com/pzhang15',
+    });
+    saveProfileToStorage();
+    renderProfileEditor();
+    updatePreviewAndStats();
+  });
+
+  // Pre-commit Source Inspection & Archive Delete
+  el('btn-preview-source')?.addEventListener('click', openSourcePreviewModal);
+  el('btn-close-source-modal')?.addEventListener('click', () => {
+    el('studio-source-modal')?.classList.remove('open');
+  });
+  el('btn-delete-current')?.addEventListener('click', handleDeleteCurrent);
 
   el('btn-publish-submit')?.addEventListener('click', handlePublish);
   el('btn-refresh-pipeline')?.addEventListener('click', () => {
@@ -1591,6 +2054,23 @@ async function initStudio() {
     btn.addEventListener('click', () => {
       setMobileTab((btn.dataset.mobTab as any) || 'write');
     });
+  });
+
+  // Keyboard Shortcuts: Cmd/Ctrl+S to snapshot draft, Tab to indent in editor
+  window.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      if (studioMode === 'profile') saveProfileToStorage();
+      else saveDraftToStorage();
+      showFeedback('info', '已手动保存当前工作区草稿到本地浏览器缓存。');
+    }
+  });
+
+  el<HTMLTextAreaElement>('field-body')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      insertAtCursor('  ');
+    }
   });
 }
 

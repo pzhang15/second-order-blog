@@ -6,6 +6,7 @@ import path from 'node:path';
 import { SITE } from '../config/site';
 import { withBase } from '../i18n/ui';
 import { scanLocalContent } from '../../scripts/studio-integration.mjs';
+import profileSeed from '../data/profile.json';
 
 const seedItems = scanLocalContent(process.cwd());
 const imgDir = path.join(process.cwd(), 'public/images');
@@ -23,6 +24,7 @@ const studioSeed = {
   liveSiteUrl: 'https://pzhang15.github.io/second-order-blog',
   items: seedItems,
   images: seedImages,
+  profile: profileSeed,
 };
 ---
 <!doctype html>
@@ -101,8 +103,9 @@ const studioSeed = {
               <div class="segmented-group" role="group" aria-label="内容体裁">
                 <button type="button" class="seg-btn active" data-kind-btn="writing">深度长文</button>
                 <button type="button" class="seg-btn" data-kind-btn="notes">思考切片</button>
+                <button type="button" class="seg-btn" data-kind-btn="profile">名片 &amp; /now</button>
               </div>
-              <div class="segmented-group" role="group" aria-label="语言模式">
+              <div id="lang-scope-group" class="segmented-group" role="group" aria-label="语言模式">
                 <button type="button" class="seg-btn active" data-scope-btn="zh">中文单语</button>
                 <button type="button" class="seg-btn" data-scope-btn="en">EN Only</button>
                 <button type="button" class="seg-btn" data-scope-btn="bilingual">中英双语互链</button>
@@ -113,7 +116,7 @@ const studioSeed = {
               </div>
             </div>
 
-            <div class="segmented-group hide-on-mobile" role="group" aria-label="视图模式">
+            <div id="editor-view-group" class="segmented-group hide-on-mobile" role="group" aria-label="视图模式">
               <button type="button" class="seg-btn" data-view-btn="write">专注撰写</button>
               <button type="button" class="seg-btn active" data-view-btn="split">双栏预览</button>
               <button type="button" class="seg-btn" data-view-btn="preview">成稿审阅</button>
@@ -121,7 +124,7 @@ const studioSeed = {
           </div>
 
           <!-- Frontmatter Metadata -->
-          <div class="meta-grid">
+          <div id="manuscript-meta-grid" class="meta-grid">
             <div class="studio-field field-col-12">
               <label for="field-title">文章标题 (TITLE)</label>
               <input id="field-title" type="text" class="studio-input studio-title-input" placeholder="输入直击问题本质的标题..." />
@@ -213,6 +216,39 @@ const studioSeed = {
             </div>
           </div>
 
+          <!-- Visual Profile (/now & Projects) Editor -->
+          <div id="profile-editor-panel" class="profile-editor-wrap" style="display: none;">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+              <div>
+                <div class="pane-kicker">SITE PROFILE · src/data/profile.json</div>
+                <h2 style="font-family: var(--font-serif); font-size: 1.35rem; margin: 4px 0 0;">名片近况 (/now) 与代表项目维护</h2>
+              </div>
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <div class="segmented-group" role="group" aria-label="名片语言">
+                  <button type="button" class="seg-btn active" data-profile-lang="zh">中文 (ZH)</button>
+                  <button type="button" class="seg-btn" data-profile-lang="en">English (EN)</button>
+                </div>
+                <input id="profile-now-updated" type="text" class="studio-input" style="width: 112px; padding: 6px 10px; font-family: var(--font-mono); font-size: 0.82rem;" placeholder="2026-11" title="/now 更新月份" />
+              </div>
+            </div>
+
+            <div>
+              <div class="pane-head-row" style="margin-bottom: 10px;">
+                <span class="pane-kicker">NOW ITEMS · 近期关注 (/now)</span>
+                <button id="btn-add-now-item" type="button" class="studio-icon-btn" style="height: 28px; font-size: 0.76rem;">+ 新增一条近况</button>
+              </div>
+              <div id="profile-now-list" class="profile-card-list"></div>
+            </div>
+
+            <div>
+              <div class="pane-head-row" style="margin-bottom: 10px;">
+                <span class="pane-kicker">PROJECTS · 代表作品与开源项目</span>
+                <button id="btn-add-project-item" type="button" class="studio-icon-btn" style="height: 28px; font-size: 0.76rem;">+ 新增一个项目</button>
+              </div>
+              <div id="profile-projects-list" class="profile-card-list"></div>
+            </div>
+          </div>
+
           <footer class="editor-footer-stats">
             <span id="stat-target-paths">src/content/writing/zh/...</span>
             <span id="stat-reading-time">ZH · 预计 1 分钟阅读</span>
@@ -249,6 +285,11 @@ const studioSeed = {
             <button id="btn-publish-submit" type="button" class="publish-cta-btn">
               ⚡ 提交并推送至 main 上线
             </button>
+
+            <div class="secondary-action-row">
+              <button id="btn-preview-source" type="button" class="preflight-btn" style="margin-top: 0;">查看将提交源码</button>
+              <button id="btn-delete-current" type="button" class="preflight-btn" style="margin-top: 0; color: var(--accent-clay); display: none;">归档删除文稿</button>
+            </div>
 
             <button id="btn-local-preflight" type="button" class="preflight-btn" style="display: none;">
               运行本地 Astro 构建预检 (Dry Run)
@@ -343,6 +384,20 @@ const studioSeed = {
             <button id="btn-save-token" type="button" class="btn-primary" style="border: none; cursor: pointer; padding: 8px 18px; font-size: 0.85rem;">保存并连接</button>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Pre-Commit Source Inspection Modal -->
+    <div id="studio-source-modal" class="studio-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="source-modal-title">
+      <div class="studio-modal wide">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px;">
+          <div>
+            <div class="pane-kicker">PRE-COMMIT INSPECTION · 将写入仓库的文件</div>
+            <h2 id="source-modal-title" style="font-family: var(--font-serif); font-size: 1.3rem; margin: 4px 0 0;">提交前源码与 Frontmatter 检查</h2>
+          </div>
+          <button id="btn-close-source-modal" type="button" class="studio-icon-btn">关闭</button>
+        </div>
+        <div id="studio-source-list"></div>
       </div>
     </div>
 
