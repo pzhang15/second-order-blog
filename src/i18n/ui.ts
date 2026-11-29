@@ -69,13 +69,33 @@ export const UI = {
   },
 } as const;
 
+const RAW_BASE = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
+
+export function withBase(path: string): string {
+  if (!path || /^(https?:|mailto:|tel:|#)/.test(path)) return path;
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  if (RAW_BASE && (normalized === RAW_BASE || normalized.startsWith(`${RAW_BASE}/`))) {
+    return normalized;
+  }
+  if (normalized === '/') return RAW_BASE ? `${RAW_BASE}/` : '/';
+  return `${RAW_BASE}${normalized}`;
+}
+
+export function stripBase(pathname: string): string {
+  if (RAW_BASE && (pathname === RAW_BASE || pathname.startsWith(`${RAW_BASE}/`))) {
+    return pathname.slice(RAW_BASE.length) || '/';
+  }
+  return pathname || '/';
+}
+
 export function getPillarLabel(lang: Lang, pillar: Pillar): string {
   return UI[lang].pillars.items[pillar].label;
 }
 
 export function switchLocalePath(pathname: string, targetLang: Lang): string {
-  const clean = pathname === '/' ? '/zh' : pathname.replace(/\/$/, '');
-  if (clean.startsWith('/zh/') || clean === '/zh') return clean.replace(/^\/zh/, '/' + targetLang) || '/' + targetLang;
-  if (clean.startsWith('/en/') || clean === '/en') return clean.replace(/^\/en/, '/' + targetLang) || '/' + targetLang;
-  return '/' + targetLang;
+  const route = stripBase(pathname);
+  const clean = route === '/' ? '/zh' : route.replace(/\/$/, '');
+  if (clean.startsWith('/zh/') || clean === '/zh') return withBase(clean.replace(/^\/zh/, '/' + targetLang) || '/' + targetLang);
+  if (clean.startsWith('/en/') || clean === '/en') return withBase(clean.replace(/^\/en/, '/' + targetLang) || '/' + targetLang);
+  return withBase('/' + targetLang);
 }

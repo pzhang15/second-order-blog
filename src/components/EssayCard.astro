@@ -1,6 +1,6 @@
 ---
 import type { Lang, Pillar } from '../config/site';
-import { UI, getPillarLabel } from '../i18n/ui';
+import { UI, getPillarLabel, withBase } from '../i18n/ui';
 
 interface Props {
   lang: Lang; slugKey: string; title: string; description: string; pillar: Pillar;
@@ -12,7 +12,7 @@ const { lang, slugKey, title, description, pillar, status, readingMinutes, publi
 const t = UI[lang];
 const dateStr = publishedAt.toISOString().slice(0, 10);
 ---
-<a href={`/${lang}/writing/${slugKey}`} class="essay-card" data-pillar={pillar} data-search={`${title} ${description} ${tags.join(' ')}`.toLowerCase()}>
+<a href={withBase(`/${lang}/writing/${slugKey}`)} class="essay-card" data-pillar={pillar} data-search={`${title} ${description} ${tags.join(' ')}`.toLowerCase()}>
   <div>
     <div class="essay-meta-row">
       <span class={`pillar-tag ${pillar}`}>{getPillarLabel(lang, pillar)}</span>
@@ -24,5 +24,5 @@ const dateStr = publishedAt.toISOString().slice(0, 10);
     <h3 class="essay-card-title">{title}</h3>
     <p class="essay-card-desc">{description}</p>
   </div>
-  {coverImage && (<div class="essay-thumb"><img src={coverImage} alt={title} loading="lazy" /></div>)}
+  {coverImage && (<div class="essay-thumb"><img src={withBase(coverImage)} alt={title} loading="lazy" /></div>)}
 </a>

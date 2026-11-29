@@ -1,7 +1,7 @@
 ---
 import '../styles/index.css';
 import { SITE, type Lang } from '../config/site';
-import { UI, switchLocalePath } from '../i18n/ui';
+import { UI, switchLocalePath, stripBase, withBase } from '../i18n/ui';
 
 interface Props {
   title?: string;
@@ -15,14 +15,17 @@ const { title, description, lang, alternateUrl, ogImage = '/images/hero-motif.sv
 const t = UI[lang];
 const otherLang: Lang = lang === 'zh' ? 'en' : 'zh';
 const currentPath = Astro.url.pathname;
-const switchHref = alternateUrl || switchLocalePath(currentPath, otherLang);
+const routePath = stripBase(currentPath);
+const switchHref = withBase(alternateUrl || switchLocalePath(currentPath, otherLang));
 const pageTitle = title ? `${title} — ${SITE.author[lang]}` : SITE.brandTitle[lang];
 const pageDesc = description || t.hero.lead;
-const canonicalURL = new URL(currentPath, Astro.site || 'https://pzhang15.github.io');
+const siteOrigin = Astro.site || 'https://pzhang15.github.io';
+const canonicalURL = new URL(currentPath, siteOrigin);
+const ogImageURL = new URL(withBase(ogImage), siteOrigin).toString();
 
 function isActive(segment: string): boolean {
-  if (segment === '') return currentPath === '/' || currentPath === `/${lang}` || currentPath === `/${lang}/`;
-  return currentPath.startsWith(`/${lang}/${segment}`);
+  if (segment === '') return routePath === '/' || routePath === `/${lang}` || routePath === `/${lang}/`;
+  return routePath.startsWith(`/${lang}/${segment}`);
 }
 ---
 <!doctype html>
@@ -30,17 +33,17 @@ function isActive(segment: string): boolean {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
     <title>{pageTitle}</title>
     <meta name="description" content={pageDesc} />
     <link rel="canonical" href={canonicalURL} />
     <link rel="alternate" hreflang={lang} href={canonicalURL} />
-    <link rel="alternate" hreflang={otherLang} href={new URL(switchHref, Astro.site || 'https://pzhang15.github.io')} />
-    <link rel="alternate" type="application/rss+xml" title={SITE.brandTitle[lang]} href={`/${lang}/rss.xml`} />
+    <link rel="alternate" hreflang={otherLang} href={new URL(switchHref, siteOrigin)} />
+    <link rel="alternate" type="application/rss+xml" title={SITE.brandTitle[lang]} href={withBase(`/${lang}/rss.xml`)} />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={pageDesc} />
-    <meta property="og:image" content={ogImage} />
+    <meta property="og:image" content={ogImageURL} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -56,16 +59,16 @@ function isActive(segment: string): boolean {
   <body>
     <header class="site-header">
       <nav class="nav-shell" aria-label="Primary Navigation">
-        <a id="nav-brand-link" href={`/${lang}`} class="brand-link">
+        <a id="nav-brand-link" href={withBase(`/${lang}`)} class="brand-link">
           <span class="brand-mark" aria-hidden="true">2°</span>
           <span>{SITE.author[lang]}</span>
         </a>
         <div class="nav-links">
-          <a id="nav-home" href={`/${lang}`} class:list={['nav-item', { active: isActive('') }]}>{t.nav.home}</a>
-          <a id="nav-writing" href={`/${lang}/writing`} class:list={['nav-item', { active: isActive('writing') }]}>{t.nav.writing}</a>
-          <a id="nav-notes" href={`/${lang}/notes`} class:list={['nav-item', { active: isActive('notes') }]}>{t.nav.notes}</a>
-          <a id="nav-projects" href={`/${lang}/projects`} class:list={['nav-item', { active: isActive('projects') }]}>{t.nav.projects}</a>
-          <a id="nav-about" href={`/${lang}/about`} class:list={['nav-item', { active: isActive('about') }]}>{t.nav.about}</a>
+          <a id="nav-home" href={withBase(`/${lang}`)} class:list={['nav-item', { active: isActive('') }]}>{t.nav.home}</a>
+          <a id="nav-writing" href={withBase(`/${lang}/writing`)} class:list={['nav-item', { active: isActive('writing') }]}>{t.nav.writing}</a>
+          <a id="nav-notes" href={withBase(`/${lang}/notes`)} class:list={['nav-item', { active: isActive('notes') }]}>{t.nav.notes}</a>
+          <a id="nav-projects" href={withBase(`/${lang}/projects`)} class:list={['nav-item', { active: isActive('projects') }]}>{t.nav.projects}</a>
+          <a id="nav-about" href={withBase(`/${lang}/about`)} class:list={['nav-item', { active: isActive('about') }]}>{t.nav.about}</a>
         </div>
         <div class="nav-controls">
           <a id="lang-switcher-btn" href={switchHref} class="lang-switch">{lang === 'zh' ? 'EN' : '中文'}</a>
@@ -82,8 +85,8 @@ function isActive(segment: string): boolean {
         </div>
         <div class="footer-links">
           <a href={SITE.social.github} target="_blank" rel="noreferrer">GitHub (@{SITE.githubHandle})</a>
-          <a href={`/${lang}/rss.xml`}>{t.footer.rssLabel}</a>
-          <a href="/llms.txt">/llms.txt</a>
+          <a href={withBase(`/${lang}/rss.xml`)}>{t.footer.rssLabel}</a>
+          <a href={withBase('/llms.txt')}>/llms.txt</a>
           <a href={switchHref}>{lang === 'zh' ? 'English Edition' : '中文版站点'}</a>
         </div>
       </div>

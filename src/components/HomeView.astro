@@ -3,7 +3,7 @@ import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import EssayCard from './EssayCard.astro';
 import { SITE, type Lang, type Pillar } from '../config/site';
-import { UI, getPillarLabel } from '../i18n/ui';
+import { UI, getPillarLabel, withBase } from '../i18n/ui';
 
 interface Props { lang: Lang; }
 const { lang } = Astro.props;
@@ -25,12 +25,12 @@ const projects = SITE.projects[lang].slice(0, 2);
           <h1 class="hero-title">{t.hero.title}</h1>
           <p class="hero-lead">{t.hero.lead}</p>
           <div class="hero-actions">
-            <a href={`/${lang}/writing`} class="btn-primary">{t.hero.primaryCta}</a>
-            <a href={`/${lang}/about`} class="btn-secondary">{t.hero.secondaryCta}</a>
+            <a href={withBase(`/${lang}/writing`)} class="btn-primary">{t.hero.primaryCta}</a>
+            <a href={withBase(`/${lang}/about`)} class="btn-secondary">{t.hero.secondaryCta}</a>
           </div>
         </div>
         <figure class="hero-visual">
-          <img src="/images/hero-motif.svg" alt="First-order AI systems and second-order ripples" />
+          <img src={withBase('/images/hero-motif.svg')} alt="First-order AI systems and second-order ripples" />
           <figcaption class="hero-caption"><span>{t.hero.figureLeft}</span><span>{t.hero.figureRight}</span></figcaption>
         </figure>
       </div>
@@ -38,12 +38,12 @@ const projects = SITE.projects[lang].slice(0, 2);
   </section>
   <section class="section-block">
     <div class="container">
-      <div class="section-header"><h2 class="section-title">{t.pillars.heading}</h2><a href={`/${lang}/writing`} class="section-link">{t.pillars.viewAll}</a></div>
+      <div class="section-header"><h2 class="section-title">{t.pillars.heading}</h2><a href={withBase(`/${lang}/writing`)} class="section-link">{t.pillars.viewAll}</a></div>
       <div class="pillars-grid">
         {pillarsOrder.map((key) => {
           const item = t.pillars.items[key];
           return (
-            <a href={`/${lang}/writing?pillar=${key}`} class="pillar-card">
+            <a href={withBase(`/${lang}/writing?pillar=${key}`)} class="pillar-card">
               <div><div class="pillar-index"><span class={`pillar-dot ${item.dotClass}`} /><span>{item.code}</span></div><h3>{item.label}</h3><p>{item.summary}</p></div>
               <div class="pillar-meta"><span>{item.footer}</span><span>→</span></div>
             </a>
@@ -54,7 +54,7 @@ const projects = SITE.projects[lang].slice(0, 2);
   </section>
   <section class="section-block">
     <div class="container">
-      <div class="section-header"><h2 class="section-title">{t.writing.featuredHeading}</h2><a href={`/${lang}/writing`} class="section-link">{t.pillars.viewAll}</a></div>
+      <div class="section-header"><h2 class="section-title">{t.writing.featuredHeading}</h2><a href={withBase(`/${lang}/writing`)} class="section-link">{t.pillars.viewAll}</a></div>
       <div class="essay-list">
         {featuredEssays.map((post) => (
           <EssayCard lang={lang} slugKey={post.data.slugKey} title={post.data.title} description={post.data.description} pillar={post.data.pillar} status={post.data.status} readingMinutes={post.data.readingMinutes} publishedAt={post.data.publishedAt} coverImage={post.data.coverImage} hasTranslation={otherLangKeys.has(post.data.translationKey)} tags={post.data.tags} />
@@ -66,21 +66,21 @@ const projects = SITE.projects[lang].slice(0, 2);
     <div class="container">
       <div class="dual-columns">
         <div class="surface-panel">
-          <div class="section-header" style="margin-bottom: 16px;"><h2 class="section-title" style="font-size: 1.35rem;">{t.signals.heading}</h2><a href={`/${lang}/notes`} class="section-link">{t.signals.viewAll}</a></div>
+          <div class="section-header" style="margin-bottom: 16px;"><h2 class="section-title" style="font-size: 1.35rem;">{t.signals.heading}</h2><a href={withBase(`/${lang}/notes`)} class="section-link">{t.signals.viewAll}</a></div>
           {signals.map((note) => (<article class="signal-item"><div class="signal-date">{note.data.publishedAt.toISOString().slice(0, 10)} · {getPillarLabel(lang, note.data.pillar)}</div><h3 class="signal-title">{note.data.title}</h3><p class="signal-body">{note.data.summary}</p></article>))}
         </div>
         <div class="surface-panel">
           <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 8px;">{t.now.heading}</h2>
           <div style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-muted);">{t.now.updatedPrefix} {SITE.nowUpdated}</div>
           <ul class="now-list">{SITE.nowItems[lang].map((entry) => (<li><strong>{entry.label}</strong>{entry.detail}</li>))}</ul>
-          <a href={`/${lang}/about`} class="btn-secondary" style="width: 100%; justify-content: center;">{t.now.moreAbout}</a>
+          <a href={withBase(`/${lang}/about`)} class="btn-secondary" style="width: 100%; justify-content: center;">{t.now.moreAbout}</a>
         </div>
       </div>
     </div>
   </section>
   <section class="section-block">
     <div class="container">
-      <div class="section-header"><h2 class="section-title">{t.projects.heading}</h2><a href={`/${lang}/projects`} class="section-link">{lang === 'zh' ? '全部项目 →' : 'All work →'}</a></div>
+      <div class="section-header"><h2 class="section-title">{t.projects.heading}</h2><a href={withBase(`/${lang}/projects`)} class="section-link">{lang === 'zh' ? '全部项目 →' : 'All work →'}</a></div>
       <div class="projects-grid">
         {projects.map((proj) => (
           <a href={proj.href} target="_blank" rel="noreferrer" class="project-card">
